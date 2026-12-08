@@ -347,6 +347,84 @@ XML;
         @rmdir($tempDir);
     }
 
+    /**
+     * @dataProvider partialProxyProvider
+     */
+    public function testProcessReportsRemainingDependencyWhenOthersAreProxied(string $nameParameter): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_cmd_' . uniqid();
+        mkdir($tempDir . '/Console/Command', 0777, true);
+
+        if (!defined('EA_SCAN_PATH')) {
+            define('EA_SCAN_PATH', $tempDir);
+        }
+
+        $commandContent = <<<PHP
+<?php
+namespace Vendor\\Module\\Console\\Command;
+
+use Vendor\\Module\\Model\\SomeService;
+use Vendor\\Module\\Model\\OtherService;
+
+class TwoDepsCommand extends \\Symfony\\Component\\Console\\Command\\Command
+{
+    public function __construct(
+        private SomeService \$someService,
+        private OtherService \$otherService$nameParameter
+    ) {
+        parent::__construct();
+    }
+}
+PHP;
+        $commandFile = $tempDir . '/Console/Command/TwoDepsCommand.php';
+        file_put_contents($commandFile, $commandContent);
+
+        $diContent = <<<'XML'
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <type name="Magento\Framework\Console\CommandList">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="twoDeps" xsi:type="object">Vendor\Module\Console\Command\TwoDepsCommand</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Vendor\Module\Console\Command\TwoDepsCommand">
+        <arguments>
+            <argument name="someService" xsi:type="object">Vendor\Module\Model\SomeService\Proxy</argument>
+        </arguments>
+    </type>
+</config>
+XML;
+        $diFile = $tempDir . '/di.xml';
+        file_put_contents($diFile, $diContent);
+
+        $processor = new NoProxyInCommands();
+
+        ob_start();
+        $processor->process(['php' => [$commandFile], 'di' => [$diFile]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+
+        // Only OtherService lacks a proxy, with or without a $name constructor parameter
+        $this->assertEquals(1, $processor->getFoundCount());
+        $this->assertStringContainsString('OtherService', json_encode($report));
+
+        @unlink($commandFile);
+        @unlink($diFile);
+        @rmdir($tempDir . '/Console/Command');
+        @rmdir($tempDir . '/Console');
+        @rmdir($tempDir);
+    }
+
+    public static function partialProxyProvider(): array
+    {
+        return [
+            'without $name parameter' => [''],
+            'with $name parameter' => [",\n        ?string \$name = null"],
+        ];
+    }
+
     public function testProcessHandlesUnresolvableClassGracefully(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_cmd_' . uniqid();
