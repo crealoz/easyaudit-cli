@@ -18,7 +18,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [UseOfObjectManager](#useofobjectmanager) | Code Quality | Error/Note | 2 | Direct ObjectManager usage |
 | [UseOfRegistry](#useofregistry) | Code Quality | Warning | 1 | Deprecated Registry usage |
 | [PaymentInterfaceUseAudit](#paymentinterfaceuseaudit) | Code Quality | Error | 1 | Deprecated payment method implementations |
-| [Cacheable](#cacheable) | Templates | Warning | 1 | Blocks with `cacheable="false"` in layout XML |
+| [Cacheable](#cacheable) | Templates | Error/Note | 1 | Blocks with `cacheable="false"` in layout XML |
 | [AdvancedBlockVsViewModel](#advancedblockvsviewmodel) | Templates | Warning/Note | 2 | `$this` usage and data processing in phtml |
 | [Helpers](#helpers) | Templates | Warning | 2 | Deprecated Helper patterns |
 | [InlineStyles](#inlinestyles) | Templates | Low/Medium | 2 | Inline `style` attributes and `<style>` blocks in phtml |
@@ -146,7 +146,7 @@ Detects deprecated payment method implementations.
 ### Cacheable
 Detects blocks with `cacheable="false"` in layout XML.
 
-- **Severity**: Warning
+- **Severity**: Error on layout handles served by Full Page Cache to every visitor (`default`, `catalog_*`, `catalogsearch_*`, `cms_*`); Note on other handles (private routes, AJAX handles), where the impact depends on whether the page is cached at all
 - **Rules**:
   - `useCacheable` — A single `cacheable="false"` anywhere in the layout hierarchy disables Full Page Cache for the entire page, for every visitor.
 - **Why it matters**: Every request hits the full application stack and database. At any meaningful traffic level, this is one of the most damaging performance anti-patterns in Magento 2, and it often goes unnoticed because the effect is global rather than localized to the block.
