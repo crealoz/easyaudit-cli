@@ -73,7 +73,8 @@ class NoProxyInCommands extends AbstractProcessor
         if (empty($proxies) || count($proxies) < count($constructorParameters) - 1) {
             foreach ($consolidatedParameters as $paramName => $parameterClassName) {
                 $proxyClass = $parameterClassName . '\Proxy';
-                if (!str_contains($parameterClassName, 'Factory') && !in_array($proxyClass, $proxies)) {
+                // di.xml class names are written without the leading backslash the parser adds
+                if (!str_contains($parameterClassName, 'Factory') && !in_array(ltrim($proxyClass, '\\'), $proxies)) {
                     $this->foundCount++;
                     $msg = "Command $commandClassName should use a Proxy for "
                         . "$parameterClassName (parameter $paramName in constructor). "
@@ -111,7 +112,7 @@ class NoProxyInCommands extends AbstractProcessor
         foreach ($commandsListNode as $commandsNode) {
             $argumentClassName = (string)$commandsNode;
             if (str_contains($argumentClassName, 'Proxy')) {
-                $proxies[] = $argumentClassName;
+                $proxies[] = ltrim($argumentClassName, '\\');
             }
         }
         return $proxies;

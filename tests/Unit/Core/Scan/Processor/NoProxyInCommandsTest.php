@@ -277,6 +277,76 @@ XML;
         @rmdir($tempDir);
     }
 
+    public function testProcessMatchesProxyDeclaredWithoutLeadingBackslash(): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_cmd_' . uniqid();
+        mkdir($tempDir . '/Console/Command', 0777, true);
+
+        if (!defined('EA_SCAN_PATH')) {
+            define('EA_SCAN_PATH', $tempDir);
+        }
+
+        // Three dependencies, one proxy: the per-parameter comparison runs
+        $commandContent = <<<'PHP'
+<?php
+namespace Vendor\Module\Console\Command;
+
+use Vendor\Module\Model\SomeService;
+use Vendor\Module\Model\OtherService;
+use Vendor\Module\Model\ThirdService;
+
+class PartialCommand extends \Symfony\Component\Console\Command\Command
+{
+    public function __construct(
+        private SomeService $someService,
+        private OtherService $otherService,
+        private ThirdService $thirdService
+    ) {
+        parent::__construct();
+    }
+}
+PHP;
+        $commandFile = $tempDir . '/Console/Command/PartialCommand.php';
+        file_put_contents($commandFile, $commandContent);
+
+        $diContent = <<<'XML'
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <type name="Magento\Framework\Console\CommandList">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="partialCommand" xsi:type="object">Vendor\Module\Console\Command\PartialCommand</item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="Vendor\Module\Console\Command\PartialCommand">
+        <arguments>
+            <argument name="someService" xsi:type="object">Vendor\Module\Model\SomeService\Proxy</argument>
+        </arguments>
+    </type>
+</config>
+XML;
+        $diFile = $tempDir . '/di.xml';
+        file_put_contents($diFile, $diContent);
+
+        $processor = new NoProxyInCommands();
+
+        ob_start();
+        $processor->process(['php' => [$commandFile], 'di' => [$diFile]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+
+        // Only the two dependencies without a proxy are reported, not the proxied one
+        $this->assertEquals(2, $processor->getFoundCount());
+        $this->assertStringNotContainsString('SomeService', json_encode($report));
+
+        @unlink($commandFile);
+        @unlink($diFile);
+        @rmdir($tempDir . '/Console/Command');
+        @rmdir($tempDir . '/Console');
+        @rmdir($tempDir);
+    }
+
     public function testProcessHandlesUnresolvableClassGracefully(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_cmd_' . uniqid();

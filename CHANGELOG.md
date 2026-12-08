@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`fixer` config key**: still accepted in `config/easyaudit.json`, but only validated as an existing class name.
 - Processors, rule IDs, exit codes, `--exclude`, `--exclude-ext`, `--output`, `--project-name`, the Docker image, the PHAR and the Magento version security check are unchanged.
 
+### Fixed
+
+- **NoProxyInCommands**: a proxy declared in di.xml without a leading backslash (the Magento convention) is now recognised; the proxied argument is no longer reported (#14).
+
 ### Upgrade notes
 
 - Installed 1.x versions will fail on `fix-apply` and on `--format=json` scans once the service is switched off (JSON scans called the service to list fixable rule types).
