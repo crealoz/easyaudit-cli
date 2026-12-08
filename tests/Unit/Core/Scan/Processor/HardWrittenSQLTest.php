@@ -306,4 +306,42 @@ PHP;
         unlink($file);
         rmdir($tempDir);
     }
+
+    /**
+     * @dataProvider selectSeverityProvider
+     */
+    public function testSelectSeverityDependsOnWhatTheQueryIsBuiltFrom(string $statement, string $expectedSeverity): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_sql_' . uniqid() . '.php';
+        file_put_contents(
+            $file,
+            "<?php\nnamespace Vendor\\Module\\Model;\n\nclass History\n{\n    private const STATUS = 'done';\n\n"
+            . "    public function run(\$resource, \$connection, \$name): void\n    {\n        $statement\n    }\n}\n"
+        );
+
+        $processor = new HardWrittenSQL();
+        ob_start();
+        $processor->process(['php' => [$file]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertSame('magento.code.hard-written-sql-select', $report[0]['ruleId']);
+        $this->assertSame($expectedSeverity, $report[0]['files'][0]['severity']);
+    }
+
+    public static function selectSeverityProvider(): array
+    {
+        return [
+            'constants and table names only' => [
+                '$expr = new \Zend_Db_Expr("(SELECT MAX(id) FROM " . $resource->getTableName(\'vendor_history\') '
+                . '. " WHERE status = \'" . self::STATUS . "\')");',
+                'medium',
+            ],
+            'literal query' => ['$connection->query("SELECT id FROM vendor_history");', 'medium'],
+            'interpolated value' => ['$connection->query("SELECT id FROM vendor_history WHERE name = \'$name\'");', 'high'],
+            'concatenated value' => ['$connection->query("SELECT id FROM vendor_history WHERE name = " . $name);', 'high'],
+            'bound argument' => ['$connection->fetchAll("SELECT id FROM vendor_history WHERE name = ?", [$name]);', 'high'],
+        ];
+    }
 }

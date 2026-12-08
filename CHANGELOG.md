@@ -5,6 +5,12 @@ All notable changes to EasyAudit CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] Unreleased
+
+### Changed
+
+- **HardWrittenSQL**: `hard-written-sql-select` is reported as medium instead of high when the statement holding the query uses no variable other than table name lookups (`getTableName()`, `getTable()`, `getMainTable()`). Such a query is not injectable; the message points at its cost instead. Any other variable, bound arguments included, keeps the finding high (#28).
+
 ## [2.1.0] 2026-12-08
 
 Fewer false positives and graded severities, following a field report on a large custom module.
