@@ -76,6 +76,7 @@ Detects heavy classes (Session, Collection, ResourceModel) injected without prox
 - **Rules**:
   - `noProxyUsedForHeavyClasses` — Heavy classes trigger database connections, configuration reads, or session initialization at construction time. Without a proxy, this cost is paid even when the dependency is never used.
 - **Why it matters**: On widely instantiated parent classes, the cascading effect on memory and initialization time is substantial and entirely avoidable with proxies.
+- **Every page**: when the reported class is a block class or an object argument (ViewModel) of a `default.xml` layout, the message says so and the metadata carries `everyPage: true`. The severity is already the highest one, so this is a priority hint, not a new level.
 - **Not reported**: controllers and classes declared as a job `instance` in a `crontab.xml`. Both are instantiated only to run, so the dependency is always used. Console commands are not exempt (see NoProxyInCommands).
 
 ### DiAreaScope
