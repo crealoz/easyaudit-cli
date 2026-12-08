@@ -94,6 +94,8 @@ class ProxyForHeavyClasses extends AbstractProcessor
         // First, index all di.xml files for quick lookup
         $diXmlFiles = $files['di'];
         $this->cronJobClasses = $this->collectCronJobClasses($files['xml'] ?? []);
+        // Needed to recognise controllers that extend an intermediate class of the module
+        Classes::buildClassHierarchy($files['php']);
 
         // Process each PHP file
         foreach ($files['php'] as $file) {
@@ -117,7 +119,7 @@ class ProxyForHeavyClasses extends AbstractProcessor
         }
 
         // Skip controller classes (non-shared, always execute dependencies)
-        if (Classes::isControllerClass($fileContent)) {
+        if (Classes::isControllerInHierarchy($fileContent)) {
             return;
         }
 

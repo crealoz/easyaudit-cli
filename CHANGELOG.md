@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **NoProxyInCommands**: every dependency of a command is now checked. A command without a `$name` constructor parameter that declared proxies for all its dependencies but one was not reported for the remaining one (#17).
 - **ProxyForHeavyClasses**: a proxy declared in di.xml for a heavy constructor argument is now found. The lookup kept the `$` of the parameter name, so it never matched and `noProxyUsedForHeavyClasses` could not be cleared by its own recommended fix (#16).
 - **CollectionInLoop**: the reported line is now the line of the load. Stripping comments removed their line breaks, so the line was computed too early in files with docblocks (#21).
+- **ProxyForHeavyClasses**: a controller that extends an intermediate class of the scanned code (itself extending `Action`) is now recognised as a controller and no longer reported (#18).
 
 ### Upgrade notes
 

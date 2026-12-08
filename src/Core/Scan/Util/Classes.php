@@ -7,7 +7,7 @@ use EasyAudit\Exception\Scanner\NoChildrenException;
 
 class Classes
 {
-    private static array $hierarchy = ['children' => [], 'classToFile' => []];
+    private static array $hierarchy = ['children' => [], 'classToFile' => [], 'parents' => []];
     private static array $processedFiles = [];
     /**
      * Basic PHP types
@@ -325,6 +325,7 @@ class Classes
             $parentFqcn = self::resolveShortClassName($parentShortName, $content, $namespace);
 
             self::$hierarchy['children'][$parentFqcn][] = $className;
+            self::$hierarchy['parents'][$className] = $parentFqcn;
         }
     }
 
@@ -484,6 +485,27 @@ class Classes
             || str_contains($fileContent, 'Magento\Framework\App\Action\HttpGetActionInterface')
             || str_contains($fileContent, 'Magento\Framework\App\Action\HttpPostActionInterface')
             || str_contains($fileContent, 'Magento\Backend\App\Action');
+    }
+
+    /**
+     * Check if a class is a controller, directly or through a parent found in the scanned files.
+     * Requires buildClassHierarchy() to have been called for indirect inheritance.
+     */
+    public static function isControllerInHierarchy(string $fileContent): bool
+    {
+        $visited = [];
+        while (true) {
+            if (self::isControllerClass($fileContent)) {
+                return true;
+            }
+            $parent = self::$hierarchy['parents'][self::extractClassName($fileContent)] ?? null;
+            $parentFile = $parent !== null ? (self::$hierarchy['classToFile'][$parent] ?? null) : null;
+            if ($parentFile === null || isset($visited[$parentFile])) {
+                return false;
+            }
+            $visited[$parentFile] = true;
+            $fileContent = (string)@file_get_contents($parentFile);
+        }
     }
 
     /**

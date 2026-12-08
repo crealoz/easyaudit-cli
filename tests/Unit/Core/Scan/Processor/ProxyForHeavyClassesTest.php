@@ -615,6 +615,82 @@ PHP;
         ];
     }
 
+    public function testProcessSkipsControllerExtendingIntermediateClass(): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_proxy_test_' . uniqid();
+        mkdir($tempDir . '/etc', 0777, true);
+
+        $abstractFile = $tempDir . '/AbstractController.php';
+        file_put_contents($abstractFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Controller\Item;
+
+abstract class AbstractController extends \Magento\Framework\App\Action\Action
+{
+}
+PHP);
+
+        $controllerFile = $tempDir . '/Download.php';
+        file_put_contents($controllerFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Controller\Item;
+
+class Download extends AbstractController
+{
+    public function __construct(
+        \Magento\Framework\App\Action\Context $context,
+        private \Magento\Customer\Model\Session $customerSession
+    ) {
+        parent::__construct($context);
+    }
+}
+PHP);
+
+        // Same shape, but the parent is not a controller: still reported
+        $serviceParentFile = $tempDir . '/AbstractService.php';
+        file_put_contents($serviceParentFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Model;
+
+abstract class AbstractService extends \Magento\Framework\DataObject
+{
+}
+PHP);
+        $serviceFile = $tempDir . '/Service.php';
+        file_put_contents($serviceFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Model;
+
+class Service extends AbstractService
+{
+    public function __construct(
+        private \Magento\Customer\Model\Session $customerSession
+    ) {
+    }
+}
+PHP);
+
+        $diFile = $tempDir . '/etc/di.xml';
+        file_put_contents($diFile, '<?xml version="1.0"?><config></config>');
+
+        $processor = new ProxyForHeavyClasses();
+
+        ob_start();
+        $processor->process([
+            'php' => [$abstractFile, $controllerFile, $serviceParentFile, $serviceFile],
+            'di' => [$diFile],
+        ]);
+        $report = $processor->getReport();
+        ob_end_clean();
+
+        $this->assertEquals(1, $processor->getFoundCount());
+        $this->assertStringContainsString('Service.php', $report[0]['files'][0]['file']);
+
+        array_map('unlink', [$abstractFile, $controllerFile, $serviceParentFile, $serviceFile, $diFile]);
+        rmdir($tempDir . '/etc');
+        rmdir($tempDir);
+    }
+
     public function testGetReportEmptyWhenNoIssues(): void
     {
         $processor = new ProxyForHeavyClasses();
