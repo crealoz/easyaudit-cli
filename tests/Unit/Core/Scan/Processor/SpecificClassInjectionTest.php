@@ -2455,6 +2455,39 @@ PHP;
         rmdir($tempDir);
     }
 
+    public function testMergedEntryCarriesTheNumberOfDetections(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Service;
+
+class Exporter
+{
+    public function __construct(
+        private \Vendor\Module\Model\ProductRepository $productRepository,
+        private \Vendor\Module\Model\OrderRepository $orderRepository,
+        private \Psr\Log\LoggerInterface $logger,
+        private \Vendor\Module\Model\InvoiceRepository $invoiceRepository
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(3, $this->processor->getFoundCount());
+        $entries = $report[0]['files'];
+        $this->assertCount(2, $entries);
+        // Two detections on consecutive lines are merged; the lone one has no count
+        $this->assertSame(2, $entries[0]['count']);
+        $this->assertArrayNotHasKey('count', $entries[1]);
+    }
+
     public function testProcessConsolidatesConsecutiveStatefulBuilders(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_injection_test_' . uniqid();

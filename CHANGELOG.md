@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SpecificClassInjection**: `specificClassInjection` is now graded by what the injected class offers. ViewModels and option sources (only a marker or generic interface) are no longer reported; a scanned class that declares no interface is reported as low instead of medium; a scanned class with a service interface gets that interface named in the message. A class used without `use` is resolved in the namespace of the file instead of being reported by its short name (#23).
 - **SpecificClassInjection**: new `blockInjection` rule (medium). A Block class injected into a constructor was reported under the generic `specificClassInjection` rule; it now has its own rule and message (#24).
 - **HardWrittenSQL**: the `hard-written-sql-select` description no longer presents every raw SELECT as an SQL injection risk. Injection applies when a value is concatenated; a query built from constants and `getTableName()` is described as a maintainability and performance concern (#28).
+- **Report entries**: when detections on consecutive lines are merged into one entry, that entry now carries a `count` field with the number of detections. An entry without `count` is a single detection, so console counters can be reconciled with the report (#29).
 
 ### Upgrade notes
 

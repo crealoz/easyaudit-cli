@@ -39,6 +39,7 @@ abstract class AbstractProcessor implements ProcessorInterface
     /**
      * Consolidate results that share the same file and have consecutive lines.
      * Non-consecutive entries for the same file remain separate.
+     * A merged entry carries a "count" field, so console counters can be reconciled with the report.
      */
     protected function consolidateResults(array $results): array
     {
@@ -107,6 +108,8 @@ abstract class AbstractProcessor implements ProcessorInterface
     {
         if (count($messages) > 1) {
             $entry['message'] = implode("\n", $messages);
+            // Number of detections merged into this entry; an entry without "count" is one detection
+            $entry['count'] = count($messages);
         }
         return $entry;
     }
