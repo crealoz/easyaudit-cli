@@ -112,6 +112,24 @@ How to fix: Inject a Factory and call create() to get fresh instances when neede
             'severity' => 'low',
             'concepts' => ['stateful', 'factory_pattern', 'search_criteria'],
         ],
+        'block' => [
+            'ruleId' => 'blockInjection',
+            'name' => 'Block Injected as a Dependency',
+            'shortDescription' => 'Blocks should not be injected into other classes',
+            'longDescription' => 'Detects Block classes injected into constructors.' . "\n"
+                . 'Impact: a Block belongs to the layout and carries rendering state (template, layout, '
+                . 'data set by layout XML). Injected through DI it is created outside the layout, without '
+                . 'that context, and used as a helper. The consumer becomes coupled to the presentation '
+                . 'layer and to the heavy Block context.' . "\n"
+                . 'Why change: logic shared between a Block and other classes is not presentation logic. '
+                . 'Keeping it in a Block makes it hard to test and to reuse outside a page render.' . "\n"
+                . 'How to fix: move the shared logic to a ViewModel or a service class and inject that '
+                . 'instead. To render a block from PHP, create it through the layout '
+                . '(LayoutInterface::createBlock()).',
+            'label' => 'Blocks injected as dependencies',
+            'severity' => 'medium',
+            'concepts' => ['view_model'],
+        ],
         'genericClass' => [
             'ruleId' => 'specificClassInjection',
             'name' => 'Specific Class Injection',
@@ -343,6 +361,16 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
             return;
         }
 
+        if (str_contains($paramClass, '\\Block\\')) {
+            $message = sprintf(
+                'Block "%s" injected in %s. A Block belongs to the layout: move the logic needed here '
+                . 'to a ViewModel or a service and inject that instead.',
+                $paramClass,
+                $paramName
+            );
+            $this->addViolation('block', $file, $lineNumber, $message, 'medium');
+            return;
+        }
         if (!Types::isNonMagentoLibrary($paramClass)) {
             $this->addGenericClassViolation($file, $lineNumber, $paramName, $paramClass);
         }

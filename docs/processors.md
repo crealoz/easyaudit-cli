@@ -13,7 +13,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [Preferences](#preferences) | DI | Error | 1 | Multiple preferences for the same interface |
 | [ProxyForHeavyClasses](#proxyforheavyclasses) | DI | Warning | 1 | Heavy classes injected without proxies |
 | [DiAreaScope](#diareascope) | DI | Note | 1 | Plugins/preferences in global di.xml for area-specific classes |
-| [SpecificClassInjection](#specificclassinjection) | DI | Error/Warning/Note | 7 | Concrete class injection instead of interfaces/factories |
+| [SpecificClassInjection](#specificclassinjection) | DI | Error/Warning/Note | 8 | Concrete class injection instead of interfaces/factories |
 | [HardWrittenSQL](#hardwrittensql) | Code Quality | Error/Warning | 5 | Raw SQL queries in PHP code |
 | [UseOfObjectManager](#useofobjectmanager) | Code Quality | Error/Note | 2 | Direct ObjectManager usage |
 | [UseOfRegistry](#useofregistry) | Code Quality | Warning | 1 | Deprecated Registry usage |
@@ -95,6 +95,7 @@ Detects concrete class injection where interfaces or factories should be used.
   - `noResourceModelInjection` (Warning) — Resource model injected directly. Couples business logic to the persistence layer, bypassing the repository pattern.
   - `statefulModelInjection` (Warning) — Class extending AbstractModel injected directly. Shared mutable state causes stale data and side effects.
   - `statefulBuilderInjection` (Note) — Stateful framework builder (`FilterBuilder`, `FilterGroupBuilder`, `SortOrderBuilder`) injected directly instead of through its factory. Couples unrelated operations through a shared mutable instance; framework convention is `*Factory` + `create()` per-method. `SearchCriteriaBuilder` is intentionally excluded.
+  - `blockInjection` (Warning) — Block class injected into a constructor. A Block belongs to the layout and carries rendering state; injected through DI it is used as a helper. Move the shared logic to a ViewModel or a service.
   - `specificClassInjection` (Warning/Note) — Generic concrete class injection where an interface or factory would be more appropriate. When the injected class is part of the scanned code, the finding is graded by its `implements` clause: a service interface is named in the message (Warning); a class that declares no interface is a Note; a class implementing only a marker or generic interface (`ArgumentInterface`, `OptionSourceInterface`, `Option\ArrayInterface`) is not reported. Classes outside the scanned code under a `ViewModel` or `Source` namespace are not reported either; other unknown classes stay a Warning to verify manually.
 - **Why it matters**: Concrete injection tightly couples dependent classes to specific implementations, reducing substitutability and making unit testing significantly harder. When concrete classes accumulate across a codebase, the cost of any refactoring increases.
 

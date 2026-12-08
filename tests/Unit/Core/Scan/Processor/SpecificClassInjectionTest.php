@@ -1262,6 +1262,35 @@ PHP);
         ];
     }
 
+    public function testBlockInjectionHasItsOwnRule(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Controller\Index;
+
+use Vendor\Module\Block\Summary;
+
+class Export
+{
+    public function __construct(
+        private Summary $summaryBlock
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertCount(1, $report);
+        $this->assertSame('blockInjection', $report[0]['ruleId']);
+        $this->assertSame('medium', $report[0]['files'][0]['severity']);
+    }
+
     public function testProcessDetectsRepositoryWithoutInterfaceInModel(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_injection_test_' . uniqid();
