@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **HighFrequencyObserver** (new processor, rule `highFrequencyObserver`, low): inventory of the observers declared in `events.xml` on events dispatched on every request, once per block rendered, or once per model or collection loaded (#34).
+- **MissingForeignKey** (new processor, rule `missingForeignKey`, low): integer `*_id` columns of `db_schema.xml` that are neither the table's own identifier nor covered by a foreign key constraint (#32).
 
 ### Changed
 

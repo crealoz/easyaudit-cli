@@ -26,6 +26,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [CollectionInLoop](#collectioninloop) | Performance | Warning | 1 | N+1 queries: model/repository loading inside loops |
 | [CountOnCollection](#countoncollection) | Performance | Warning | 1 | count() on collections instead of getSize() |
 | [HighFrequencyObserver](#highfrequencyobserver) | Performance | Note | 1 | Observers on events dispatched on every request or many times per request |
+| [MissingForeignKey](#missingforeignkey) | Architecture | Note | 1 | `*_id` columns of db_schema.xml without a foreign key |
 | [BlockViewModelRatio](#blockviewmodelratio) | Architecture | Note | 1 | High block-to-viewmodel ratio per module |
 | [UnusedModules](#unusedmodules) | Architecture | Note | 1 | Modules present but disabled in config.php |
 
@@ -233,6 +234,14 @@ Detects modules present in codebase but disabled in `config.php`.
 - **Why it matters**: Disabled modules remain indexed by the autoloader, can be re-enabled accidentally through `setup:upgrade`, and create confusion about what code is actually active. Over time they fall out of sync with the rest of the codebase, making re-enabling them risky.
 
 ---
+
+### MissingForeignKey
+Detects `db_schema.xml` columns that look like a reference to another table but have no foreign key.
+
+- **Severity**: Note
+- **Rules**:
+  - `missingForeignKey` — Integer column named `*_id` that is neither the sole primary key column of its table nor the `column` of a `<constraint xsi:type="foreign">`. Not reported: non-integer columns, identity columns, and names that usually hold an external identifier (`increment_id`, `external_id`, `transaction_id`…).
+- **Why it matters**: Without a foreign key, deleting the referenced row leaves orphans behind, and the relation is not documented in the schema. If the column holds an identifier from another system, there is nothing to reference and the note can be ignored.
 
 ## Severity Levels
 
