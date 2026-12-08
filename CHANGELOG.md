@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Moved to the sponsors edition**: `fix-apply` (now running locally) and the HTML / JSON reports are available in the [sponsors edition](https://github.com/sponsors/crealoz).
 - **`fixer` config key**: still accepted in `config/easyaudit.json`, but only validated as an existing class name.
 - Processors, rule IDs, exit codes, `--exclude`, `--exclude-ext`, `--output`, `--project-name`, the Docker image, the PHAR and the Magento version security check are unchanged.
+- **ProxyForHeavyClasses**: classes declared as a job `instance` in a `crontab.xml` are no longer reported by `noProxyUsedForHeavyClasses`. A cron job class is instantiated only to run its job, and no session is started under the CLI SAPI (#15).
 
 ### Fixed
 

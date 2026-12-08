@@ -551,6 +551,70 @@ PHP;
         rmdir($tempDir);
     }
 
+    /**
+     * @dataProvider cronJobProvider
+     */
+    public function testProcessCronJobClasses(string $crontabInstance, int $expectedCount): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_proxy_test_' . uniqid();
+        mkdir($tempDir . '/etc', 0777, true);
+
+        $phpContent = <<<'PHP'
+<?php
+namespace Vendor\Module\Cron;
+
+use Magento\Customer\Model\Session;
+
+class Cleanup
+{
+    public function __construct(
+        private Session $customerSession
+    ) {
+    }
+
+    public function execute(): void
+    {
+    }
+}
+PHP;
+        $phpFile = $tempDir . '/Cleanup.php';
+        file_put_contents($phpFile, $phpContent);
+
+        $diFile = $tempDir . '/etc/di.xml';
+        file_put_contents($diFile, '<?xml version="1.0"?><config></config>');
+
+        $crontabFile = $tempDir . '/etc/crontab.xml';
+        file_put_contents(
+            $crontabFile,
+            '<?xml version="1.0"?><config><group id="default">'
+            . '<job name="vendor_cleanup" instance="' . $crontabInstance . '" method="execute">'
+            . '<schedule>0 * * * *</schedule></job></group></config>'
+        );
+
+        $processor = new ProxyForHeavyClasses();
+
+        ob_start();
+        $processor->process(['php' => [$phpFile], 'di' => [$diFile], 'xml' => [$crontabFile]]);
+        ob_end_clean();
+
+        $this->assertEquals($expectedCount, $processor->getFoundCount());
+
+        unlink($phpFile);
+        unlink($diFile);
+        unlink($crontabFile);
+        rmdir($tempDir . '/etc');
+        rmdir($tempDir);
+    }
+
+    public static function cronJobProvider(): array
+    {
+        return [
+            'declared as cron job' => ['Vendor\Module\Cron\Cleanup', 0],
+            'declared with leading backslash' => ['\\Vendor\Module\Cron\Cleanup', 0],
+            'another class is the cron job' => ['Vendor\Module\Cron\Other', 1],
+        ];
+    }
+
     public function testGetReportEmptyWhenNoIssues(): void
     {
         $processor = new ProxyForHeavyClasses();

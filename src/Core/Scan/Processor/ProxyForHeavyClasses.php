@@ -31,6 +31,11 @@ class ProxyForHeavyClasses extends AbstractProcessor
 
     private ClassToProxy $classToProxy;
 
+    /**
+     * Classes declared as a job instance in a crontab.xml (class name => true)
+     */
+    private array $cronJobClasses = [];
+
     public function __construct()
     {
         $this->classToProxy = new ClassToProxy();
@@ -88,6 +93,7 @@ class ProxyForHeavyClasses extends AbstractProcessor
 
         // First, index all di.xml files for quick lookup
         $diXmlFiles = $files['di'];
+        $this->cronJobClasses = $this->collectCronJobClasses($files['xml'] ?? []);
 
         // Process each PHP file
         foreach ($files['php'] as $file) {
@@ -118,6 +124,11 @@ class ProxyForHeavyClasses extends AbstractProcessor
         // Get class name from file
         $className = Classes::extractClassName($fileContent);
         if ($className === 'UnknownClass') {
+            return;
+        }
+
+        // Skip cron job classes: only instantiated to run their job, and no session starts under CLI
+        if (isset($this->cronJobClasses[$className])) {
             return;
         }
 
@@ -161,6 +172,30 @@ class ProxyForHeavyClasses extends AbstractProcessor
                 }
             }
         }
+    }
+
+    /**
+     * Collect the classes declared as job instance in crontab.xml files
+     */
+    private function collectCronJobClasses(array $xmlFiles): array
+    {
+        $classes = [];
+        foreach ($xmlFiles as $xmlFile) {
+            if (basename($xmlFile) !== 'crontab.xml') {
+                continue;
+            }
+            $xml = Xml::loadFile($xmlFile);
+            if ($xml === false) {
+                continue;
+            }
+            foreach ($xml->xpath('//job') as $job) {
+                $instance = ltrim((string)$job['instance'], '\\');
+                if ($instance !== '') {
+                    $classes[$instance] = true;
+                }
+            }
+        }
+        return $classes;
     }
 
     /**
