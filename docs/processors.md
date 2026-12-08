@@ -127,6 +127,7 @@ Detects direct ObjectManager usage.
   - `replaceObjectManager` (Error) — Direct `ObjectManager::getInstance()` or `$objectManager->get()/create()` calls. Hides dependencies from the DI graph and makes the class untestable.
   - `useless-object-manager-import` (Note) — ObjectManager imported but never used. Dead import that adds noise and may confuse developers.
 - **Why it matters**: Direct ObjectManager usage bypasses constructor injection, proxy and preference configurations, and makes it impossible to trace the full dependency graph statically.
+- **Constructor fallback**: for `$x ?? ObjectManager::getInstance()->get(X::class)` in a constructor, the message says whether the fallback is live (how many direct subclasses in the scanned code do not pass the argument to `parent::__construct()`) or dead there. The metadata carries `fallback: {parameter, subclasses, notPassing}`. Subclasses outside the scanned code cannot be counted.
 
 ### UseOfRegistry
 Detects deprecated Registry usage.

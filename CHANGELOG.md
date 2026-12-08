@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HardWrittenSQL**: `hard-written-sql-select` is reported as medium instead of high when the statement holding the query uses no variable other than table name lookups (`getTableName()`, `getTable()`, `getMainTable()`). Such a query is not injectable; the message points at its cost instead. Any other variable, bound arguments included, keeps the finding high (#28).
 - **Helpers**: `extensionOfAbstractHelper` and `helpersInsteadOfViewModels` findings now carry the size of the helper (public methods, constructor dependencies, other scanned files referencing it), in the message and in the metadata, and are listed worst first (#35).
 - **ProxyForHeavyClasses**: when the reported class is a block class or an object argument (ViewModel) of a `default.xml` layout, the message says it is instantiated on every page and the metadata carries `everyPage: true` (#33).
+- **UseOfObjectManager**: for a constructor fallback (`$x ?? ObjectManager::getInstance()->get(X::class)`), the message now says whether the fallback is live (how many direct subclasses in the scanned code do not pass the argument to `parent::__construct()`) or dead there, and the metadata carries the counts (#31).
 
 ## [2.1.0] 2026-12-08
 

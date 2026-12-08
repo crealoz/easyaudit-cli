@@ -663,4 +663,75 @@ PHP;
         rmdir($tempDir . '/Test');
         rmdir($tempDir);
     }
+
+    /**
+     * @dataProvider fallbackProvider
+     */
+    public function testConstructorFallbackIsReportedAsLiveOrDead(array $children, int $notPassing, string $expectedInMessage): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_om_' . uniqid();
+        mkdir($tempDir, 0777, true);
+        $ns = 'Fallback' . uniqid();
+
+        $files = [$parent = "$tempDir/Base.php"];
+        file_put_contents($parent, "<?php\nnamespace $ns\\Model;\n\nuse Magento\\Framework\\App\\ObjectManager;\n\n"
+            . "class Base\n{\n    public function __construct(\n        private \\Vendor\\A \$a,\n        ?\\Vendor\\Clock \$clock = null\n    ) {\n"
+            . "        \$this->clock = \$clock ?? ObjectManager::getInstance()->get(\\Vendor\\Clock::class);\n    }\n}\n");
+        foreach ($children as $name => $constructor) {
+            $files[] = $path = "$tempDir/$name.php";
+            file_put_contents($path, "<?php\nnamespace $ns\\Model;\n\nclass $name extends Base\n{\n$constructor}\n");
+        }
+
+        $processor = new UseOfObjectManager();
+        ob_start();
+        $processor->process(['php' => $files]);
+        $report = $processor->getReport();
+        ob_end_clean();
+        array_map('unlink', $files);
+        rmdir($tempDir);
+
+        $entry = $report[0]['files'][0];
+        $this->assertSame('replaceObjectManager', $report[0]['ruleId']);
+        $this->assertStringContainsString($expectedInMessage, $entry['message']);
+        $this->assertSame(
+            ['parameter' => 'clock', 'subclasses' => count($children), 'notPassing' => $notPassing],
+            $entry['metadata']['fallback']
+        );
+    }
+
+    public static function fallbackProvider(): array
+    {
+        $passing = "    public function __construct(\\Vendor\\A \$a, \\Vendor\\Clock \$clock)\n    {\n"
+            . "        parent::__construct(\$a, \$clock);\n    }\n";
+        $notPassing = "    public function __construct(\\Vendor\\A \$a)\n    {\n        parent::__construct(\$a);\n    }\n";
+        $nested = "    public function __construct(\\Vendor\\A \$a)\n    {\n        parent::__construct(\$this->wrap(\$a, 1));\n    }\n";
+
+        return [
+            'no subclass' => [[], 0, 'dead code'],
+            'subclasses pass it or have no constructor' => [['Passing' => $passing, 'Inheriting' => ''], 0, 'dead code'],
+            'some subclasses do not pass it' => [
+                ['Passing' => $passing, 'Short' => $notPassing, 'Nested' => $nested],
+                2,
+                'live: 2 of 3 subclass(es)',
+            ],
+        ];
+    }
+
+    public function testPlainUsageHasNoFallbackNote(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_om_' . uniqid() . '.php';
+        file_put_contents($file, "<?php\nnamespace Vendor\\Module\\Model;\n\nuse Magento\\Framework\\App\\ObjectManager;\n\n"
+            . "class Plain\n{\n    public function run()\n    {\n        return ObjectManager::getInstance()->get(\\Vendor\\Clock::class);\n    }\n}\n");
+
+        $processor = new UseOfObjectManager();
+        ob_start();
+        $processor->process(['php' => [$file]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $entry = $report[0]['files'][0];
+        $this->assertStringNotContainsString('fallback', $entry['message']);
+        $this->assertArrayNotHasKey('fallback', $entry['metadata']);
+    }
 }
