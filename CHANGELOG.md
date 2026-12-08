@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **HardWrittenSQL**: `hard-written-sql-select` is reported as medium instead of high when the statement holding the query uses no variable other than table name lookups (`getTableName()`, `getTable()`, `getMainTable()`). Such a query is not injectable; the message points at its cost instead. Any other variable, bound arguments included, keeps the finding high (#28).
+- **Helpers**: `extensionOfAbstractHelper` and `helpersInsteadOfViewModels` findings now carry the size of the helper (public methods, constructor dependencies, other scanned files referencing it), in the message and in the metadata, and are listed worst first (#35).
 
 ## [2.1.0] 2026-12-08
 

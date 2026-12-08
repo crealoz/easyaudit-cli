@@ -357,4 +357,45 @@ PHP;
         rmdir($tempDir . '/view');
         rmdir($tempDir);
     }
+
+    public function testHelperFindingsCarrySizeAndAreRankedWorstFirst(): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_helper_' . uniqid();
+        mkdir($tempDir, 0777, true);
+        $ns = 'Sized' . uniqid();
+
+        $helper = static fn(string $name, string $body): string => "<?php\nnamespace $ns\\Helper;\n\n"
+            . "use Magento\\Framework\\App\\Helper\\AbstractHelper;\n\nclass $name extends AbstractHelper\n{\n$body}\n";
+
+        $small = "$tempDir/Small.php";
+        file_put_contents($small, $helper('Small', "    public function one(): void\n    {\n    }\n"));
+
+        $big = "$tempDir/Big.php";
+        file_put_contents($big, $helper(
+            'Big',
+            "    public function __construct(\n        private \\Vendor\\A \$a,\n        private \\Vendor\\B \$b\n    ) {\n    }\n"
+            . "    public function one(): void\n    {\n    }\n    public static function two(): void\n    {\n    }\n"
+            . "    private function hidden(): void\n    {\n    }\n"
+        ));
+
+        $consumers = [];
+        foreach (['First', 'Second'] as $name) {
+            $consumers[] = $path = "$tempDir/$name.php";
+            file_put_contents($path, "<?php\nnamespace $ns\\Model;\n\nuse $ns\\Helper\\Big;\n\nclass $name\n{\n}\n");
+        }
+
+        ob_start();
+        $this->processor->process(['php' => array_merge([$small, $big], $consumers)]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        array_map('unlink', array_merge([$small, $big], $consumers));
+        rmdir($tempDir);
+
+        $entries = $report[0]['files'];
+        $this->assertSame('extensionOfAbstractHelper', $report[0]['ruleId']);
+        $this->assertStringEndsWith('Big.php', $entries[0]['file']);
+        $this->assertSame(['publicMethods' => 2, 'dependencies' => 2, 'referencedBy' => 2], $entries[0]['metadata']);
+        $this->assertStringContainsString('2 public method(s), 2 constructor dependencies, referenced by 2 other', $entries[0]['message']);
+        $this->assertSame(['publicMethods' => 1, 'dependencies' => 0, 'referencedBy' => 0], $entries[1]['metadata']);
+    }
 }

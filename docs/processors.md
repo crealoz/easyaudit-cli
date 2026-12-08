@@ -167,6 +167,7 @@ Detects deprecated Helper patterns.
 - **Severity**: Warning
 - **Rules**:
   - `extensionOfAbstractHelper` — Helper class extends `\Magento\Framework\App\Helper\AbstractHelper`. This pattern is deprecated in Magento 2.
+  - Each helper finding carries its size: number of public methods, of constructor dependencies and of other scanned files that reference the class. Findings are listed worst first, so the catch-all helpers to split come at the top.
   - `helpersInsteadOfViewModels` — Template uses `$this->helper()` to retrieve a Helper. Should be replaced with a ViewModel.
 - **Why it matters**: Helpers are instantiated at layout load time as part of the object graph, regardless of whether the template is rendered. They are nearly impossible to mock in unit tests due to their AbstractHelper dependency.
 

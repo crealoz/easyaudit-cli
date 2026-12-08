@@ -34,6 +34,11 @@ class Helpers extends AbstractProcessor
     private array $extensionOfAbstractHelper = [];
     private array $helpersInsteadOfViewModels = [];
 
+    /**
+     * Files in which references to a helper are counted (php and phtml)
+     */
+    private array $referenceFiles = [];
+
     public function getIdentifier(): string
     {
         return 'helpers';
@@ -95,6 +100,8 @@ class Helpers extends AbstractProcessor
 
     public function process(array $files): void
     {
+        $this->referenceFiles = array_merge($files['php'] ?? [], $files['phtml'] ?? []);
+
         // First pass: scan phtml files for helper usage
         if (!empty($files['phtml'])) {
             foreach ($files['phtml'] as $phtmlFile) {
@@ -113,6 +120,11 @@ class Helpers extends AbstractProcessor
                 $this->checkPhpFileForHelper($phpFile);
             }
         }
+
+        // Worst helpers first: the biggest and most referenced ones are the ones to split
+        $byScore = static fn(array $a, array $b): int => array_sum($b['metadata']) <=> array_sum($a['metadata']);
+        usort($this->extensionOfAbstractHelper, $byScore);
+        usort($this->helpersInsteadOfViewModels, $byScore);
 
         // Output counts for each rule type
         if (!empty($this->extensionOfAbstractHelper)) {
@@ -208,28 +220,65 @@ class Helpers extends AbstractProcessor
             }
         }
 
+        $size = $this->measureHelper($phpFile, $content, $className);
+        $sizeNote = sprintf(
+            ' Size: %d public method(s), %d constructor dependenc%s, referenced by %d other scanned file(s).',
+            $size['publicMethods'],
+            $size['dependencies'],
+            $size['dependencies'] === 1 ? 'y' : 'ies',
+            $size['referencedBy']
+        );
+
         if ($usedInPhtml) {
             // Helper extends AbstractHelper AND is used in phtml - worse violation
             $cnt = count($phtmlFiles);
             $msg = "Helper class '$className' extends AbstractHelper and is used in $cnt "
-                . "template(s). Move presentation logic to ViewModel instead.";
+                . "template(s). Move presentation logic to ViewModel instead." . $sizeNote;
             $this->helpersInsteadOfViewModels[] = Formater::formatError(
                 $phpFile,
                 $lineNumber,
                 $msg,
-                'high'
+                'high',
+                0,
+                $size
             );
         } else {
             // Helper extends AbstractHelper but not used in templates - still bad but less severe
             $msg = "Helper class '$className' extends deprecated AbstractHelper. Consider "
-                . "refactoring to a simple utility class or service.";
+                . "refactoring to a simple utility class or service." . $sizeNote;
             $this->extensionOfAbstractHelper[] = Formater::formatError(
                 $phpFile,
                 $lineNumber,
                 $msg,
-                'medium'
+                'medium',
+                0,
+                $size
             );
         }
+    }
+
+    /**
+     * Measure how much of a catch-all a helper is: its size and how many files depend on it.
+     */
+    private function measureHelper(string $phpFile, string $content, string $className): array
+    {
+        $referencedBy = 0;
+        $needle = ltrim($className, '\\');
+        foreach ($this->referenceFiles as $file) {
+            if ($file === $phpFile) {
+                continue;
+            }
+            $other = @file_get_contents($file);
+            if ($other !== false && str_contains($other, $needle)) {
+                $referencedBy++;
+            }
+        }
+
+        return [
+            'publicMethods' => (int)preg_match_all('/\bpublic\s+(?:static\s+)?function\s+(?!__construct\b)\w+/', $content),
+            'dependencies' => count(Classes::parseConstructorParameters($content)),
+            'referencedBy' => $referencedBy,
+        ];
     }
 
     public function getName(): string
