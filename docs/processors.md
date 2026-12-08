@@ -108,7 +108,7 @@ Detects raw SQL queries in PHP code.
 
 - **Severity**: Error / Warning
 - **Rules**:
-  - `hard-written-sql-select` (Error) — Raw SELECT queries bypass parameter binding and the data abstraction layer, creating SQL injection risk.
+  - `hard-written-sql-select` (Error) — Raw SELECT queries bypass the data abstraction layer and make schema dependencies implicit. They are an SQL injection vector when a value is concatenated instead of bound; a query built only from constants and `getTableName()` results is not injectable but can still be a performance problem.
   - `hard-written-sql-delete` (Error) — Raw DELETE queries bypass the event system and referential integrity checks.
   - `hard-written-sql-insert` (Warning) — Raw INSERT queries bypass validation, event dispatch, and indexing triggers.
   - `hard-written-sql-update` (Warning) — Raw UPDATE queries bypass the event system and can silently overwrite data without triggering reindexing.
