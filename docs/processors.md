@@ -27,6 +27,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [CountOnCollection](#countoncollection) | Performance | Warning | 1 | count() on collections instead of getSize() |
 | [HighFrequencyObserver](#highfrequencyobserver) | Performance | Note | 1 | Observers on events dispatched on every request or many times per request |
 | [MissingForeignKey](#missingforeignkey) | Architecture | Note | 1 | `*_id` columns of db_schema.xml without a foreign key |
+| [SaveInLoop](#saveinloop) | Performance | Warning | 1 | save() inside a loop in a storefront controller |
 | [BlockViewModelRatio](#blockviewmodelratio) | Architecture | Note | 1 | High block-to-viewmodel ratio per module |
 | [UnusedModules](#unusedmodules) | Architecture | Note | 1 | Modules present but disabled in config.php |
 
@@ -214,6 +215,14 @@ Lists observers registered in `events.xml` on high-frequency events.
 - **Rules**:
   - `highFrequencyObserver` — Observer on an event dispatched on every request (`controller_action_predispatch`, `layout_generate_blocks_after`…), once per block rendered (`view_block_abstract_to_html_*`), or once per model or collection loaded (`model_load_after`, `core_collection_abstract_load_after`, any `*_load_before` / `*_load_after`). Disabled observers are not listed.
 - **Why it matters**: The observer runs as many times as the event fires. This is an inventory to review, not a defect in itself: check that each observer returns early when it does not apply and does no query per call.
+
+### SaveInLoop
+Detects entity saves inside loops in storefront controllers.
+
+- **Severity**: Warning
+- **Rules**:
+  - `magento.performance.save-in-loop` — `->save()` called inside a `foreach`, `for`, `while` or `do` loop, in a file under `Controller/` that is not under `Adminhtml/`.
+- **Why it matters**: Each iteration writes to the database during a customer request, and a catalog save also triggers indexers and cache invalidation. The cost grows with the customer's data (cart lines, form rows). Only the direct case is detected: a save reached through another class is not.
 
 ## Architecture & Best Practices
 
