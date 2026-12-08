@@ -48,7 +48,8 @@ class AdvancedBlockVsViewModel extends AbstractProcessor
     private array $viewModelPatterns = [
         '/\$viewModel/',
         '/\$block->getViewModel\(\)/',
-        '/\$block->getData\([\'"]view_model[\'"]\)/',
+        // Any layout argument key ending with view_model / viewModel (e.g. attachment_view_model)
+        '/\$block->getData\([\'"]\w*view_?model[\'"]\)/i',
     ];
 
     private array $useOfThisErrors = [];

@@ -130,6 +130,50 @@ class AdvancedBlockVsViewModelTest extends TestCase
         $this->assertEmpty($report);
     }
 
+    /**
+     * @dataProvider viewModelKeyProvider
+     */
+    public function testGettingAViewModelFromLayoutArgumentsIsNotDataCrunch(string $key): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_vm_' . uniqid() . '.phtml';
+        file_put_contents(
+            $file,
+            "<?php\n/** @var \\Magento\\Framework\\View\\Element\\Template \$block */\n"
+            . "\$attachments = \$block->getData('$key');\n?>\n<div><?= \$attachments->getTitle() ?></div>\n"
+        );
+
+        $processor = new AdvancedBlockVsViewModel();
+        ob_start();
+        $processor->process(['phtml' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(0, $processor->getFoundCount());
+    }
+
+    public static function viewModelKeyProvider(): array
+    {
+        return [
+            'exact key' => ['view_model'],
+            'prefixed snake case key' => ['attachment_view_model'],
+            'camel case key' => ['attachmentViewModel'],
+        ];
+    }
+
+    public function testOtherGetDataKeysAreStillReported(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_vm_' . uniqid() . '.phtml';
+        file_put_contents($file, "<?php\n\$items = \$block->getData('items');\n?>\n");
+
+        $processor = new AdvancedBlockVsViewModel();
+        ob_start();
+        $processor->process(['phtml' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(1, $processor->getFoundCount());
+    }
+
     public function testProcessPassesMinimalTemplate(): void
     {
         $file = $this->fixturesPath . '/good_minimal.phtml';
