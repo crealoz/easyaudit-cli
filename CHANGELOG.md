@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HighFrequencyObserver** (new processor, rule `highFrequencyObserver`, low): inventory of the observers declared in `events.xml` on events dispatched on every request, once per block rendered, or once per model or collection loaded (#34).
 - **MissingForeignKey** (new processor, rule `missingForeignKey`, low): integer `*_id` columns of `db_schema.xml` that are neither the table's own identifier nor covered by a foreign key constraint (#32).
 - **SaveInLoop** (new processor, rule `magento.performance.save-in-loop`, medium): `save()` called inside a loop in a storefront controller. It reuses the loop detection of `CollectionInLoop`, which is unchanged in behaviour (#36).
+- **UnescapedOutput** (new processor, rule `magento.template.unescaped-output`): `<?= … ?>` and `<?php echo … ?>` output in phtml templates that is neither escaped nor marked `@noEscape`. High, except the translation of a plain literal (`__('Text')`), reported as low (#30).
 
 ### Changed
 

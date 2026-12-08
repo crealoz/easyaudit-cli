@@ -23,6 +23,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [Helpers](#helpers) | Templates | Warning | 2 | Deprecated Helper patterns |
 | [InlineStyles](#inlinestyles) | Templates | Low/Medium | 2 | Inline `style` attributes and `<style>` blocks in phtml |
 | [DeprecatedEscaperUsage](#deprecatedescaperusage) | Templates | Warning/Error | 1 | Deprecated escape methods on $block/$this |
+| [UnescapedOutput](#unescapedoutput) | Templates | Error/Note | 1 | Values printed in phtml templates without escaping |
 | [CollectionInLoop](#collectioninloop) | Performance | Warning | 1 | N+1 queries: model/repository loading inside loops |
 | [CountOnCollection](#countoncollection) | Performance | Warning | 1 | count() on collections instead of getSize() |
 | [HighFrequencyObserver](#highfrequencyobserver) | Performance | Note | 1 | Observers on events dispatched on every request or many times per request |
@@ -192,6 +193,14 @@ Detects deprecated escape method calls on `$block` or `$this` instead of `$escap
 - **Why it matters**: Since Magento 2.3.5, `$escaper` is the supported service. Escape methods on `$block` or `$this` create a hard dependency on the Block instance and will break if the rendering context changes. Relying on the deprecated approach accumulates technical debt that will require migration before any major version upgrade.
 
 ---
+
+### UnescapedOutput
+Detects values printed in phtml templates without escaping.
+
+- **Severity**: Error; Note for the translation of a plain literal
+- **Rules**:
+  - `magento.template.unescaped-output` — `<?= … ?>` or `<?php echo … ?>` whose expression is neither escaped nor marked as safe. Not reported: `escapeHtml()` / `escapeHtmlAttr()` / `escapeUrl()` / `escapeJs()` / `escapeCss()` calls, methods whose name contains `Html` (`getChildHtml()`, `toHtml()`…), `$secureRenderer` output, `/* @noEscape */`, numeric casts, `count()` and plain literals. `__('Text')` with a literal and no argument is a Note: its text comes from translation files, not from user data.
+- **Why it matters**: A value printed as is ends up in the page as HTML. If it comes from a customer, an admin user, an import or an API, it can carry markup or script. Escaping at output is the only place where the context (HTML, attribute, URL, JavaScript) is known. The check looks at the expression only: it does not verify that the escaping method matches the context.
 
 ## Performance
 
