@@ -340,6 +340,16 @@ class AroundPlugins extends AbstractProcessor
             }
         }
 
+        // Short-circuit: a return that does not call the callable, placed before its first call
+        foreach ($lines as $line) {
+            if ($this->lineHasCallable($line, $callableName)) {
+                break;
+            }
+            if (preg_match('/^\s*return\b/', $line)) {
+                return true;
+            }
+        }
+
         // Conditional block: only count braces opened by conditional keywords
         $conditionalDepth = 0;
         foreach ($lines as $line) {

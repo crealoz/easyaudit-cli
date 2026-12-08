@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ProxyForHeavyClasses**: a controller that extends an intermediate class of the scanned code (itself extending `Action`) is now recognised as a controller and no longer reported (#18).
 - **SpecificClassInjection**: `repositoryMustUseInterface` now suggests `…\Api\CustomerRepositoryInterface` for a repository living under `Model\ResourceModel`, instead of a non-existent `…\Api\ResourceModel\…` interface (#22).
 - **AdvancedBlockVsViewModel**: `$block->getData()` on a layout argument whose key ends with `view_model` / `viewModel` (e.g. `attachment_view_model`) is recognised as getting a ViewModel and no longer reported as `dataCrunchInPhtml` (#25).
+- **AroundPlugins**: an around plugin that returns without calling `$proceed` on one branch (early return before the call) is a genuine around plugin and is no longer reported as convertible to a before plugin (#20).
 
 ### Upgrade notes
 
