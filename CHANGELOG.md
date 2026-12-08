@@ -5,7 +5,36 @@ All notable changes to EasyAudit CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] Unreleased
+## [2.1.0] 2026-12-08
+
+Fewer false positives and graded severities, following a field report on a large custom module.
+
+### Added
+
+- **SpecificClassInjection**: new `blockInjection` rule (medium). A Block class injected into a constructor was reported under the generic `specificClassInjection` rule; it now has its own rule and message (#24).
+- **Report entries**: when detections on consecutive lines are merged into one entry, that entry now carries a `count` field with the number of detections. An entry without `count` is a single detection, so console counters can be reconciled with the report (#29).
+
+### Changed
+
+- **ProxyForHeavyClasses**: classes declared as a job `instance` in a `crontab.xml` are no longer reported by `noProxyUsedForHeavyClasses`. A cron job class is instantiated only to run its job, and no session is started under the CLI SAPI (#15).
+- **MagentoFrameworkPlugin**: a plugin on a widely inherited base class (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…) is now reported as high instead of medium, since every subclass inherits it (#26).
+- **Cacheable**: severity now depends on the layout handle. `cacheable="false"` is high on handles served by Full Page Cache to every visitor (`default`, `catalog_*`, `catalogsearch_*`, `cms_*`) and stays low elsewhere. The console icon follows the reported severity instead of always showing an error (#27).
+- **HardWrittenSQL**: the `hard-written-sql-select` description no longer presents every raw SELECT as an SQL injection risk. Injection applies when a value is concatenated; a query built from constants and `getTableName()` is described as a maintainability and performance concern (#28).
+- **SpecificClassInjection**: `specificClassInjection` is now graded by what the injected class offers. ViewModels and option sources (only a marker or generic interface) are no longer reported; a scanned class that declares no interface is reported as low instead of medium; a scanned class with a service interface gets that interface named in the message. A class used without `use` is resolved in the namespace of the file instead of being reported by its short name (#23).
+
+### Fixed
+
+- **NoProxyInCommands**: a proxy declared in di.xml without a leading backslash (the Magento convention) is now recognised; the proxied argument is no longer reported (#14).
+- **NoProxyInCommands**: every dependency of a command is now checked. A command without a `$name` constructor parameter that declared proxies for all its dependencies but one was not reported for the remaining one (#17).
+- **ProxyForHeavyClasses**: a proxy declared in di.xml for a heavy constructor argument is now found. The lookup kept the `$` of the parameter name, so it never matched and `noProxyUsedForHeavyClasses` could not be cleared by its own recommended fix (#16).
+- **CollectionInLoop**: the reported line is now the line of the load. Stripping comments removed their line breaks, so the line was computed too early in files with docblocks (#21).
+- **ProxyForHeavyClasses**: a controller that extends an intermediate class of the scanned code (itself extending `Action`) is now recognised as a controller and no longer reported (#18).
+- **SpecificClassInjection**: `repositoryMustUseInterface` now suggests `…\Api\CustomerRepositoryInterface` for a repository living under `Model\ResourceModel`, instead of a non-existent `…\Api\ResourceModel\…` interface (#22).
+- **AdvancedBlockVsViewModel**: `$block->getData()` on a layout argument whose key ends with `view_model` / `viewModel` (e.g. `attachment_view_model`) is recognised as getting a ViewModel and no longer reported as `dataCrunchInPhtml` (#25).
+- **AroundPlugins**: an around plugin that returns without calling `$proceed` on one branch (early return before the call) is a genuine around plugin and is no longer reported as convertible to a before plugin (#20).
+- **CountOnCollection**: `count()` on a collection that is iterated (`foreach`) or read with `getItems()` in the same function is no longer reported. The collection is loaded anyway, so `getSize()` would only add a `COUNT(*)` query (#19).
+
+## [2.0.0] 2026-11-26
 
 **Breaking release.** The paid fix service is discontinued and the free edition now outputs SARIF only.
 
@@ -20,25 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Moved to the sponsors edition**: `fix-apply` (now running locally) and the HTML / JSON reports are available in the [sponsors edition](https://github.com/sponsors/crealoz).
 - **`fixer` config key**: still accepted in `config/easyaudit.json`, but only validated as an existing class name.
 - Processors, rule IDs, exit codes, `--exclude`, `--exclude-ext`, `--output`, `--project-name`, the Docker image, the PHAR and the Magento version security check are unchanged.
-- **ProxyForHeavyClasses**: classes declared as a job `instance` in a `crontab.xml` are no longer reported by `noProxyUsedForHeavyClasses`. A cron job class is instantiated only to run its job, and no session is started under the CLI SAPI (#15).
-
-### Fixed
-
-- **NoProxyInCommands**: a proxy declared in di.xml without a leading backslash (the Magento convention) is now recognised; the proxied argument is no longer reported (#14).
-- **NoProxyInCommands**: every dependency of a command is now checked. A command without a `$name` constructor parameter that declared proxies for all its dependencies but one was not reported for the remaining one (#17).
-- **ProxyForHeavyClasses**: a proxy declared in di.xml for a heavy constructor argument is now found. The lookup kept the `$` of the parameter name, so it never matched and `noProxyUsedForHeavyClasses` could not be cleared by its own recommended fix (#16).
-- **CollectionInLoop**: the reported line is now the line of the load. Stripping comments removed their line breaks, so the line was computed too early in files with docblocks (#21).
-- **ProxyForHeavyClasses**: a controller that extends an intermediate class of the scanned code (itself extending `Action`) is now recognised as a controller and no longer reported (#18).
-- **SpecificClassInjection**: `repositoryMustUseInterface` now suggests `…\Api\CustomerRepositoryInterface` for a repository living under `Model\ResourceModel`, instead of a non-existent `…\Api\ResourceModel\…` interface (#22).
-- **AdvancedBlockVsViewModel**: `$block->getData()` on a layout argument whose key ends with `view_model` / `viewModel` (e.g. `attachment_view_model`) is recognised as getting a ViewModel and no longer reported as `dataCrunchInPhtml` (#25).
-- **AroundPlugins**: an around plugin that returns without calling `$proceed` on one branch (early return before the call) is a genuine around plugin and is no longer reported as convertible to a before plugin (#20).
-- **CountOnCollection**: `count()` on a collection that is iterated (`foreach`) or read with `getItems()` in the same function is no longer reported. The collection is loaded anyway, so `getSize()` would only add a `COUNT(*)` query (#19).
-- **MagentoFrameworkPlugin**: a plugin on a widely inherited base class (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…) is now reported as high instead of medium, since every subclass inherits it (#26).
-- **Cacheable**: severity now depends on the layout handle. `cacheable="false"` is high on handles served by Full Page Cache to every visitor (`default`, `catalog_*`, `catalogsearch_*`, `cms_*`) and stays low elsewhere. The console icon follows the reported severity instead of always showing an error (#27).
-- **SpecificClassInjection**: `specificClassInjection` is now graded by what the injected class offers. ViewModels and option sources (only a marker or generic interface) are no longer reported; a scanned class that declares no interface is reported as low instead of medium; a scanned class with a service interface gets that interface named in the message. A class used without `use` is resolved in the namespace of the file instead of being reported by its short name (#23).
-- **SpecificClassInjection**: new `blockInjection` rule (medium). A Block class injected into a constructor was reported under the generic `specificClassInjection` rule; it now has its own rule and message (#24).
-- **HardWrittenSQL**: the `hard-written-sql-select` description no longer presents every raw SELECT as an SQL injection risk. Injection applies when a value is concatenated; a query built from constants and `getTableName()` is described as a maintainability and performance concern (#28).
-- **Report entries**: when detections on consecutive lines are merged into one entry, that entry now carries a `count` field with the number of detections. An entry without `count` is a single detection, so console counters can be reconciled with the report (#29).
 
 ### Upgrade notes
 
