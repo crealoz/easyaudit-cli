@@ -84,4 +84,16 @@ class ContentTest extends TestCase
         $result = Content::extractContent($content, 2, 3);
         $this->assertEquals("line 2\nline 3", $result);
     }
+
+    public function testRemoveCommentsKeepsLineCount(): void
+    {
+        $content = "<?php\n/**\n * Docblock\n */\n\$a = 1; // trailing\n/* inline */ \$b = 2;\n# hash\n\$c = 3;\n";
+
+        $cleaned = Content::removeComments($content);
+
+        $this->assertSame(substr_count($content, "\n"), substr_count($cleaned, "\n"));
+        $this->assertStringNotContainsString('Docblock', $cleaned);
+        $this->assertStringNotContainsString('trailing', $cleaned);
+        $this->assertSame(8, Content::getLineNumber($cleaned, '$c = 3'));
+    }
 }

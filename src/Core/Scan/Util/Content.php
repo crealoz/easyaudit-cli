@@ -27,13 +27,21 @@ class Content
 
     /**
      * Remove PHP comments (block, line, and hash) from content.
+     * Line breaks inside block comments are kept, so line numbers match the original file.
      * @throws \InvalidArgumentException
      */
     public static function removeComments(string $content): string
     {
-        $regexes = ['/\/\*.*?\*\//s', '/\/\/.*$/m', '/#.*$/m'];
+        $content = preg_replace_callback(
+            '/\/\*.*?\*\//s',
+            static fn(array $match): string => str_repeat("\n", substr_count($match[0], "\n")),
+            $content
+        );
+        if ($content === null) {
+            throw new \InvalidArgumentException('preg_replace_error : ' . preg_last_error_msg() . ' on block comments');
+        }
 
-        foreach ($regexes as $regex) {
+        foreach (['/\/\/.*$/m', '/#.*$/m'] as $regex) {
             $content = preg_replace($regex, '', $content);
             if ($content === null) {
                 throw new \InvalidArgumentException('preg_replace_error : ' . preg_last_error_msg() . ' on regex: ' . $regex);

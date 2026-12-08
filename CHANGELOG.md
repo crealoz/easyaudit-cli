@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **NoProxyInCommands**: a proxy declared in di.xml without a leading backslash (the Magento convention) is now recognised; the proxied argument is no longer reported (#14).
 - **NoProxyInCommands**: every dependency of a command is now checked. A command without a `$name` constructor parameter that declared proxies for all its dependencies but one was not reported for the remaining one (#17).
 - **ProxyForHeavyClasses**: a proxy declared in di.xml for a heavy constructor argument is now found. The lookup kept the `$` of the parameter name, so it never matched and `noProxyUsedForHeavyClasses` could not be cleared by its own recommended fix (#16).
+- **CollectionInLoop**: the reported line is now the line of the load. Stripping comments removed their line breaks, so the line was computed too early in files with docblocks (#21).
 
 ### Upgrade notes
 
