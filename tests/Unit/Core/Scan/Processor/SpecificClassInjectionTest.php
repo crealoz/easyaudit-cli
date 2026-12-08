@@ -1173,6 +1173,34 @@ PHP;
         rmdir($tempDir);
     }
 
+    public function testRepositoryInResourceModelNamespaceSuggestsApiInterface(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Service;
+
+use Magento\Customer\Model\ResourceModel\CustomerRepository;
+
+class CustomerService
+{
+    public function __construct(
+        private CustomerRepository $customerRepository
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = json_encode($this->processor->getReport());
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertStringContainsString('Magento\\\\Customer\\\\Api\\\\CustomerRepositoryInterface', $report);
+        $this->assertStringNotContainsString('Api\\\\ResourceModel', $report);
+    }
+
     public function testProcessDetectsRepositoryWithoutInterfaceInModel(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_injection_test_' . uniqid();

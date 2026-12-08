@@ -487,7 +487,8 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
 
     private function addRepositoryError(string $file, int $lineNumber, string $paramName, string $paramClass): void
     {
-        if (preg_match('/^(.+)\\\\Model\\\\(.+)Repository$/', $paramClass, $matches)) {
+        // Repositories under Model\\ResourceModel (e.g. Customer) expose their interface directly under Api\\
+        if (preg_match('/^(.+)\\\\Model\\\\(?:ResourceModel\\\\)?(.+)Repository$/', $paramClass, $matches)) {
             $interfaceName = $matches[1] . '\\Api\\' . $matches[2] . 'RepositoryInterface';
         } else {
             $interfaceName = $paramClass . 'Interface';
