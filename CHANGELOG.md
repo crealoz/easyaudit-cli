@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CountOnCollection**: `count()` on a collection that is iterated (`foreach`) or read with `getItems()` in the same function is no longer reported. The collection is loaded anyway, so `getSize()` would only add a `COUNT(*)` query (#19).
 - **MagentoFrameworkPlugin**: a plugin on a widely inherited base class (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…) is now reported as high instead of medium, since every subclass inherits it (#26).
 - **Cacheable**: severity now depends on the layout handle. `cacheable="false"` is high on handles served by Full Page Cache to every visitor (`default`, `catalog_*`, `catalogsearch_*`, `cms_*`) and stays low elsewhere. The console icon follows the reported severity instead of always showing an error (#27).
+- **SpecificClassInjection**: `specificClassInjection` is now graded by what the injected class offers. ViewModels and option sources (only a marker or generic interface) are no longer reported; a scanned class that declares no interface is reported as low instead of medium; a scanned class with a service interface gets that interface named in the message. A class used without `use` is resolved in the namespace of the file instead of being reported by its short name (#23).
 
 ### Upgrade notes
 

@@ -314,6 +314,11 @@ class Classes
             }
             $namespace = trim($nsMatch[1]);
 
+            // Register every declared class, so classes without a parent can be resolved too
+            if (preg_match('/^\s*(?:abstract\s+|final\s+|readonly\s+)*class\s+(\w+)/m', $content, $declarationMatch)) {
+                self::$hierarchy['classToFile'][$namespace . '\\' . $declarationMatch[1]] = $file;
+            }
+
             if (!preg_match('/class\s+(\w+)\s+extends\s+([^\s{]+)/', $content, $classMatch)) {
                 continue;
             }
@@ -417,6 +422,34 @@ class Classes
         }
 
         return null;
+    }
+
+    /**
+     * Get the file declaring a class among the files given to buildClassHierarchy().
+     */
+    public static function getScannedClassFile(string $className): ?string
+    {
+        return self::$hierarchy['classToFile'][ltrim($className, '\\')] ?? null;
+    }
+
+    /**
+     * Get the fully qualified names of the interfaces a class declares in its "implements" clause.
+     */
+    public static function getImplementedInterfaces(string $fileContent): array
+    {
+        if (!preg_match('/\bclass\s+\w+(?:\s+extends\s+[\w\\\\]+)?\s+implements\s+([^{]+)\{/', $fileContent, $match)) {
+            return [];
+        }
+        $namespace = preg_match('/namespace\s+([^;]+);/', $fileContent, $nsMatch) ? trim($nsMatch[1]) : '';
+
+        $interfaces = [];
+        foreach (explode(',', $match[1]) as $interface) {
+            $interface = trim($interface);
+            if ($interface !== '') {
+                $interfaces[] = self::resolveShortClassName($interface, $fileContent, $namespace);
+            }
+        }
+        return $interfaces;
     }
 
     /**

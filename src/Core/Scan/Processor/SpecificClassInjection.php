@@ -171,6 +171,21 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
     private const LEGITIMATE_SUFFIXES = ['Interface', 'Factory', 'Provider', 'Resolver', 'Pool', 'Logger', 'Config', 'Builder', 'Emulation', 'Reader', 'Service', 'Settings'];
 
     /**
+     * Marker or generic interfaces: implementing only these gives nothing more specific to inject.
+     */
+    private const MARKER_INTERFACES = [
+        'Magento\Framework\View\Element\Block\ArgumentInterface',
+        'Magento\Framework\Data\OptionSourceInterface',
+        'Magento\Framework\Option\ArrayInterface',
+    ];
+
+    /**
+     * Namespace segments of classes that are injected as concrete classes by convention
+     * (ViewModels, option source models). Used when the class is outside the scanned code.
+     */
+    private const CONCRETE_BY_CONVENTION = ['\\ViewModel\\', '\\Source\\'];
+
+    /**
      * Stateful framework builders that must be injected via their factory.
      * Closed list — SearchCriteriaBuilder is intentionally excluded as the canonical public API.
      */
@@ -280,6 +295,7 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
         }
 
         $className = Classes::extractClassName($fileContent);
+        $namespace = preg_match('/namespace\s+([^;]+);/', $fileContent, $nsMatch) ? trim($nsMatch[1]) : '';
         $constructorLine = Content::getLineNumber($fileContent, '__construct');
         // Use constructorLine - 1 so single-line constructors include the parameter on the same line
         $searchAfterLine = max(0, $constructorLine - 1);
@@ -287,6 +303,10 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
         foreach ($consolidatedParameters as $paramName => $paramClass) {
             if (Classes::isParentPassthrough($fileContent, $paramName)) {
                 continue;
+            }
+            // A short name without import belongs to the namespace of the file
+            if ($namespace !== '' && !str_contains($paramClass, '\\')) {
+                $paramClass = '\\' . $namespace . '\\' . $paramClass;
             }
             $this->analyzeParameter($file, $fileContent, $className, $paramName, $paramClass, $searchAfterLine);
         }
@@ -324,21 +344,78 @@ How to fix: Use a factory, builder, or interface instead. This automatic scan ma
         }
 
         if (!Types::isNonMagentoLibrary($paramClass)) {
-            $message = sprintf(
-                'Specific class "%s" injected in %s. Consider using a factory, builder, or '
-                . 'interface instead. (Note: This is a suggestion - manual verification recommended)',
-                $paramClass,
-                $paramName
-            );
-            $this->addViolation(
-                'genericClass',
-                $file,
-                $lineNumber,
-                $message,
-                'medium',
-                ['specificClasses' => [$paramClass => $paramName]]
-            );
+            $this->addGenericClassViolation($file, $lineNumber, $paramName, $paramClass);
         }
+    }
+
+    /**
+     * Report a concrete class injection, graded by what the class offers to inject instead.
+     */
+    private function addGenericClassViolation(string $file, int $lineNumber, string $paramName, string $paramClass): void
+    {
+        $severity = 'medium';
+        $message = sprintf(
+            'Specific class "%s" injected in %s. Consider using a factory, builder, or '
+            . 'interface instead. (Note: This is a suggestion - manual verification recommended)',
+            $paramClass,
+            $paramName
+        );
+
+        $classContent = $this->getScannedClassContent($paramClass);
+        if ($classContent === null) {
+            // Class outside the scanned code: only naming conventions are available
+            if (Types::matchesSubstring($paramClass, self::CONCRETE_BY_CONVENTION)) {
+                return;
+            }
+        } else {
+            $interfaces = Classes::getImplementedInterfaces($classContent);
+            $serviceInterfaces = array_values(array_diff($interfaces, self::MARKER_INTERFACES));
+            if (!empty($interfaces) && empty($serviceInterfaces)) {
+                // ViewModels, option sources: only a marker interface, nothing more specific to inject
+                return;
+            }
+            if (empty($interfaces)) {
+                $severity = 'low';
+                $message = sprintf(
+                    'Specific class "%s" injected in %s. The class declares no interface, so there is '
+                    . 'nothing else to inject. Extract one only if it needs to be substituted.',
+                    $paramClass,
+                    $paramName
+                );
+            } else {
+                $message = sprintf(
+                    'Specific class "%s" injected in %s although it implements "%s". Inject the interface instead.',
+                    $paramClass,
+                    $paramName,
+                    implode('", "', $serviceInterfaces)
+                );
+            }
+        }
+
+        $this->addViolation(
+            'genericClass',
+            $file,
+            $lineNumber,
+            $message,
+            $severity,
+            ['specificClasses' => [$paramClass => $paramName]]
+        );
+    }
+
+    /**
+     * Get the content of an injected class when it is part of the scanned code.
+     */
+    private function getScannedClassContent(string $paramClass): ?string
+    {
+        $classFile = Classes::getScannedClassFile($paramClass);
+        if ($classFile === null) {
+            return null;
+        }
+        if (!array_key_exists($classFile, $this->classContentCache)) {
+            $read = @file_get_contents($classFile);
+            $this->classContentCache[$classFile] = $read === false ? null : $read;
+        }
+        return $this->classContentCache[$classFile];
     }
 
     /**
