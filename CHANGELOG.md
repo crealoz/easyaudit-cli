@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SpecificClassInjection**: `repositoryMustUseInterface` now suggests `…\Api\CustomerRepositoryInterface` for a repository living under `Model\ResourceModel`, instead of a non-existent `…\Api\ResourceModel\…` interface (#22).
 - **AdvancedBlockVsViewModel**: `$block->getData()` on a layout argument whose key ends with `view_model` / `viewModel` (e.g. `attachment_view_model`) is recognised as getting a ViewModel and no longer reported as `dataCrunchInPhtml` (#25).
 - **AroundPlugins**: an around plugin that returns without calling `$proceed` on one branch (early return before the call) is a genuine around plugin and is no longer reported as convertible to a before plugin (#20).
+- **CountOnCollection**: `count()` on a collection that is iterated (`foreach`) or read with `getItems()` in the same function is no longer reported. The collection is loaded anyway, so `getSize()` would only add a `COUNT(*)` query (#19).
 
 ### Upgrade notes
 
