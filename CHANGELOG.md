@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] Unreleased
 
+### Added
+
+- **HighFrequencyObserver** (new processor, rule `highFrequencyObserver`, low): inventory of the observers declared in `events.xml` on events dispatched on every request, once per block rendered, or once per model or collection loaded (#34).
+
 ### Changed
 
 - **HardWrittenSQL**: `hard-written-sql-select` is reported as medium instead of high when the statement holding the query uses no variable other than table name lookups (`getTableName()`, `getTable()`, `getMainTable()`). Such a query is not injectable; the message points at its cost instead. Any other variable, bound arguments included, keeps the finding high (#28).

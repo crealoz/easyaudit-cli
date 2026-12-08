@@ -25,6 +25,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [DeprecatedEscaperUsage](#deprecatedescaperusage) | Templates | Warning/Error | 1 | Deprecated escape methods on $block/$this |
 | [CollectionInLoop](#collectioninloop) | Performance | Warning | 1 | N+1 queries: model/repository loading inside loops |
 | [CountOnCollection](#countoncollection) | Performance | Warning | 1 | count() on collections instead of getSize() |
+| [HighFrequencyObserver](#highfrequencyobserver) | Performance | Note | 1 | Observers on events dispatched on every request or many times per request |
 | [BlockViewModelRatio](#blockviewmodelratio) | Architecture | Note | 1 | High block-to-viewmodel ratio per module |
 | [UnusedModules](#unusedmodules) | Architecture | Note | 1 | Modules present but disabled in config.php |
 
@@ -204,6 +205,14 @@ Detects `count()` usage on Magento collections instead of `getSize()`.
 - **Why it matters**: `count($collection)` triggers a full `SELECT *` query, loading all matching records into PHP memory just to produce a single integer. `getSize()` issues a `COUNT(*)` query at the database level and returns only the integer. The performance difference is orders of magnitude on large datasets.
 
 ---
+
+### HighFrequencyObserver
+Lists observers registered in `events.xml` on high-frequency events.
+
+- **Severity**: Note
+- **Rules**:
+  - `highFrequencyObserver` — Observer on an event dispatched on every request (`controller_action_predispatch`, `layout_generate_blocks_after`…), once per block rendered (`view_block_abstract_to_html_*`), or once per model or collection loaded (`model_load_after`, `core_collection_abstract_load_after`, any `*_load_before` / `*_load_after`). Disabled observers are not listed.
+- **Why it matters**: The observer runs as many times as the event fires. This is an inventory to review, not a defect in itself: check that each observer returns early when it does not apply and does no query per call.
 
 ## Architecture & Best Practices
 
