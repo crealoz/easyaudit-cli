@@ -8,6 +8,24 @@ use EasyAudit\Core\Scan\Util\Xml;
 
 class MagentoFrameworkPlugin extends AbstractProcessor
 {
+    /**
+     * Base classes extended by many others: a plugin declared on them is inherited by every subclass,
+     * so each one gets an interceptor.
+     */
+    private const WIDELY_INHERITED_CLASSES = [
+        'Magento\Framework\Model\AbstractModel',
+        'Magento\Framework\Model\AbstractExtensibleModel',
+        'Magento\Framework\Model\ResourceModel\Db\AbstractDb',
+        'Magento\Framework\Model\ResourceModel\Db\Collection\AbstractCollection',
+        'Magento\Framework\Data\Collection\AbstractDb',
+        'Magento\Framework\Data\Collection',
+        'Magento\Framework\DataObject',
+        'Magento\Framework\View\Element\AbstractBlock',
+        'Magento\Framework\View\Element\Template',
+        'Magento\Framework\App\Action\Action',
+        'Magento\Framework\App\Action\AbstractAction',
+    ];
+
     public function getIdentifier(): string
     {
         return 'magentoFrameworkPlugin';
@@ -34,10 +52,17 @@ class MagentoFrameworkPlugin extends AbstractProcessor
                     if (empty($fileContent)) {
                         $fileContent = file_get_contents($file);
                     }
+                    $isWidelyInherited = in_array(ltrim($pluggedClassName, '\\'), self::WIDELY_INHERITED_CLASSES, true);
+                    $message = 'Plugin for Magento core class ' . $pluggedClassName . ' is discouraged.';
+                    if ($isWidelyInherited) {
+                        $message .= ' This base class is extended by many others: every subclass inherits the '
+                            . 'plugin and gets its own interceptor.';
+                    }
                     $this->results[] = Formater::formatError(
                         $file,
                         Content::getLineNumber($fileContent, $pluggedClassName),
-                        'Plugin for Magento core class ' . $pluggedClassName . ' is discouraged.',
+                        $message,
+                        $isWidelyInherited ? 'high' : 'medium'
                     );
                 }
             }

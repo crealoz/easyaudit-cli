@@ -31,6 +31,11 @@ class ProxyForHeavyClasses extends AbstractProcessor
 
     private ClassToProxy $classToProxy;
 
+    /**
+     * Classes declared as a job instance in a crontab.xml (class name => true)
+     */
+    private array $cronJobClasses = [];
+
     public function __construct()
     {
         $this->classToProxy = new ClassToProxy();
@@ -88,6 +93,9 @@ class ProxyForHeavyClasses extends AbstractProcessor
 
         // First, index all di.xml files for quick lookup
         $diXmlFiles = $files['di'];
+        $this->cronJobClasses = $this->collectCronJobClasses($files['xml'] ?? []);
+        // Needed to recognise controllers that extend an intermediate class of the module
+        Classes::buildClassHierarchy($files['php']);
 
         // Process each PHP file
         foreach ($files['php'] as $file) {
@@ -111,13 +119,18 @@ class ProxyForHeavyClasses extends AbstractProcessor
         }
 
         // Skip controller classes (non-shared, always execute dependencies)
-        if (Classes::isControllerClass($fileContent)) {
+        if (Classes::isControllerInHierarchy($fileContent)) {
             return;
         }
 
         // Get class name from file
         $className = Classes::extractClassName($fileContent);
         if ($className === 'UnknownClass') {
+            return;
+        }
+
+        // Skip cron job classes: only instantiated to run their job, and no session starts under CLI
+        if (isset($this->cronJobClasses[$className])) {
             return;
         }
 
@@ -164,6 +177,30 @@ class ProxyForHeavyClasses extends AbstractProcessor
     }
 
     /**
+     * Collect the classes declared as job instance in crontab.xml files
+     */
+    private function collectCronJobClasses(array $xmlFiles): array
+    {
+        $classes = [];
+        foreach ($xmlFiles as $xmlFile) {
+            if (basename($xmlFile) !== 'crontab.xml') {
+                continue;
+            }
+            $xml = Xml::loadFile($xmlFile);
+            if ($xml === false) {
+                continue;
+            }
+            foreach ($xml->xpath('//job') as $job) {
+                $instance = ltrim((string)$job['instance'], '\\');
+                if ($instance !== '') {
+                    $classes[$instance] = true;
+                }
+            }
+        }
+        return $classes;
+    }
+
+    /**
      * Check if a class is considered "heavy"
      */
     private function isHeavyClass(string $className): bool
@@ -204,7 +241,8 @@ class ProxyForHeavyClasses extends AbstractProcessor
             }
 
             // Check for: <type name="ClassName"><arguments><argument name="paramName">ParamClassName\Proxy</argument>
-            $xpath = "//type[@name='$className']//argument[@name='$paramName']";
+            // di.xml argument names carry no "$", unlike the parsed constructor parameter
+            $xpath = "//type[@name='$className']//argument[@name='" . ltrim($paramName, '$') . "']";
             $arguments = $xml->xpath($xpath);
 
             if (!empty($arguments)) {

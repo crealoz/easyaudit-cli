@@ -450,6 +450,37 @@ PHP;
         $this->assertEquals(0, $processor->getFoundCount(), 'Conditional if/else $proceed() should not be flagged');
     }
 
+    public function testSkipsEarlyReturnThatBypassesProceed(): void
+    {
+        $content = <<<'PHP'
+<?php
+namespace Test\Plugin;
+
+class ShortCircuitPlugin
+{
+    public function aroundCollectRates($subject, callable $proceed, $request)
+    {
+        $quote = $this->getQuote($request);
+        if ($quote->getData('custom_flag')) {
+            $result = $this->rateResultFactory->create();
+            return $result;
+        }
+
+        return $proceed($request);
+    }
+}
+PHP;
+
+        $file = $this->createTempFile($content);
+        $processor = new AroundPlugins();
+
+        ob_start();
+        $processor->process(['php' => [$file]]);
+        ob_end_clean();
+
+        $this->assertEquals(0, $processor->getFoundCount(), 'An around plugin that can skip $proceed() is a real around plugin');
+    }
+
     public function testSkipsShortCircuit(): void
     {
         $content = <<<'PHP'

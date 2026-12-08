@@ -3,11 +3,7 @@
 $latestFaq = $block->getLatestFaq();
 ?>
 <?php if ($latestFaq->count() > 0): ?>
-    <div class="faq-list">
-        <?php foreach ($latestFaq as $faq): ?>
-            <div class="faq-item">
-                <?= $faq->getTitle() ?>
-            </div>
-        <?php endforeach; ?>
+    <div class="faq-count">
+        <?= $escaper->escapeHtml(__('%1 questions answered', $latestFaq->count())) ?>
     </div>
 <?php endif; ?>

@@ -1173,6 +1173,124 @@ PHP;
         rmdir($tempDir);
     }
 
+    public function testRepositoryInResourceModelNamespaceSuggestsApiInterface(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Service;
+
+use Magento\Customer\Model\ResourceModel\CustomerRepository;
+
+class CustomerService
+{
+    public function __construct(
+        private CustomerRepository $customerRepository
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = json_encode($this->processor->getReport());
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertStringContainsString('Magento\\\\Customer\\\\Api\\\\CustomerRepositoryInterface', $report);
+        $this->assertStringNotContainsString('Api\\\\ResourceModel', $report);
+    }
+
+    /**
+     * @dataProvider genericInjectionProvider
+     */
+    public function testGenericInjectionIsGradedByTheInterfacesOfTheInjectedClass(
+        string $injectedType,
+        ?string $expectedSeverity,
+        ?string $expectedInMessage
+    ): void {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_generic_' . uniqid();
+        mkdir($tempDir, 0777, true);
+        $ns = 'Graded' . uniqid();
+
+        $classes = [
+            'Plain' => "class Plain\n{\n}",
+            'Mapper' => "use Vendor\\Api\\MapperInterface;\n\nclass Mapper implements MapperInterface\n{\n}",
+            'Details' => "use Magento\\Framework\\View\\Element\\Block\\ArgumentInterface;\n\n"
+                . "class Details implements ArgumentInterface\n{\n}",
+            'Status' => "class Status implements \\Magento\\Framework\\Data\\OptionSourceInterface\n{\n}",
+        ];
+        $files = [];
+        foreach ($classes as $name => $body) {
+            $files[] = $path = "$tempDir/$name.php";
+            file_put_contents($path, "<?php\nnamespace $ns\\Model;\n\n$body\n");
+        }
+        $files[] = $consumer = "$tempDir/Consumer.php";
+        file_put_contents(
+            $consumer,
+            "<?php\nnamespace $ns\\Model;\n\nclass Consumer\n{\n    public function __construct(\n"
+            . "        private $injectedType \$dependency\n    ) {\n    }\n}\n"
+        );
+
+        ob_start();
+        $this->processor->process(['php' => $files]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        array_map('unlink', $files);
+        rmdir($tempDir);
+
+        if ($expectedSeverity === null) {
+            $this->assertEquals(0, $this->processor->getFoundCount());
+            return;
+        }
+        $this->assertEquals(1, $this->processor->getFoundCount());
+        $this->assertSame('specificClassInjection', $report[0]['ruleId']);
+        $this->assertSame($expectedSeverity, $report[0]['files'][0]['severity']);
+        $this->assertStringContainsString($expectedInMessage, $report[0]['files'][0]['message']);
+    }
+
+    public static function genericInjectionProvider(): array
+    {
+        return [
+            'scanned class without interface, same namespace, no import' => ['Plain', 'low', 'declares no interface'],
+            'scanned class with a service interface' => ['Mapper', 'medium', 'Vendor\\Api\\MapperInterface'],
+            'scanned ViewModel (marker interface only)' => ['Details', null, null],
+            'scanned option source (generic interface only)' => ['Status', null, null],
+            'unknown ViewModel, by namespace convention' => ['\\Other\\Module\\ViewModel\\Summary', null, null],
+            'unknown option source, by namespace convention' => ['\\Other\\Module\\Model\\Config\\Source\\Mode', null, null],
+            'unknown class outside the scanned code' => ['\\Other\\Module\\Model\\Calculator', 'medium', 'manual verification'],
+        ];
+    }
+
+    public function testBlockInjectionHasItsOwnRule(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Controller\Index;
+
+use Vendor\Module\Block\Summary;
+
+class Export
+{
+    public function __construct(
+        private Summary $summaryBlock
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertCount(1, $report);
+        $this->assertSame('blockInjection', $report[0]['ruleId']);
+        $this->assertSame('medium', $report[0]['files'][0]['severity']);
+    }
+
     public function testProcessDetectsRepositoryWithoutInterfaceInModel(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_injection_test_' . uniqid();
@@ -2335,6 +2453,39 @@ PHP;
 
         unlink($file);
         rmdir($tempDir);
+    }
+
+    public function testMergedEntryCarriesTheNumberOfDetections(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_injection_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+namespace Test\Module\Service;
+
+class Exporter
+{
+    public function __construct(
+        private \Vendor\Module\Model\ProductRepository $productRepository,
+        private \Vendor\Module\Model\OrderRepository $orderRepository,
+        private \Psr\Log\LoggerInterface $logger,
+        private \Vendor\Module\Model\InvoiceRepository $invoiceRepository
+    ) {
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(3, $this->processor->getFoundCount());
+        $entries = $report[0]['files'];
+        $this->assertCount(2, $entries);
+        // Two detections on consecutive lines are merged; the lone one has no count
+        $this->assertSame(2, $entries[0]['count']);
+        $this->assertArrayNotHasKey('count', $entries[1]);
     }
 
     public function testProcessConsolidatesConsecutiveStatefulBuilders(): void

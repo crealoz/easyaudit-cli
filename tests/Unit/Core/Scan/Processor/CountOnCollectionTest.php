@@ -97,6 +97,61 @@ class CountOnCollectionTest extends TestCase
         $this->assertEquals(0, $this->processor->getFoundCount());
     }
 
+    /**
+     * @dataProvider iteratedCollectionProvider
+     */
+    public function testCountOnCollection(string $countExpression, string $afterCount, int $expected): void
+    {
+        $content = <<<PHP
+<?php
+namespace Vendor\\Module\\Model;
+
+use Vendor\\Module\\Model\\ResourceModel\\Item\\CollectionFactory;
+
+class Pending
+{
+    public function __construct(
+        private CollectionFactory \$collectionFactory
+    ) {
+    }
+
+    public function run(): void
+    {
+        \$collection = \$this->collectionFactory->create()->addFieldToFilter('status', 'pending');
+        if ($countExpression) {
+            $afterCount
+        }
+    }
+
+    public function other(): void
+    {
+        \$collection = [];
+        foreach (\$collection as \$item) {
+        }
+    }
+}
+PHP;
+        $file = sys_get_temp_dir() . '/easyaudit_count_' . uniqid() . '.php';
+        file_put_contents($file, $content);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals($expected, $this->processor->getFoundCount());
+    }
+
+    public static function iteratedCollectionProvider(): array
+    {
+        return [
+            'count() then foreach: already loaded' => ['$collection->count()', 'foreach ($collection as $item) { }', 0],
+            'count($c) then foreach: already loaded' => ['count($collection)', 'foreach ($collection as $item) { }', 0],
+            'count() then getItems(): already loaded' => ['$collection->count()', '$items = $collection->getItems();', 0],
+            'count() only, iteration in another method' => ['$collection->count()', '$this->log();', 1],
+        ];
+    }
+
     public function testProcessWithEmptyFiles(): void
     {
         $files = ['php' => []];

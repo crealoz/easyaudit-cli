@@ -36,7 +36,7 @@ class HardWrittenSQL extends AbstractProcessor
             'name' => 'Hard Written SQL SELECT',
             'shortDescription' => 'SELECT queries must be avoided',
             'longDescription' => 'Detects raw SELECT ... FROM queries in PHP code.
-Impact: Raw SELECT queries bypass parameter binding and the data abstraction layer, creating SQL injection risk and making schema dependencies implicit.
+Impact: Raw SELECT queries bypass the data abstraction layer and make schema dependencies implicit. When a value is concatenated into the query instead of being bound, they are also an SQL injection vector. A query built only from constants and getTableName() results is not injectable, but can still be a performance problem (e.g. a subquery over a whole table).
 Why change: Schema changes will silently break these queries. They are also invisible to Magento\'s query profiling and read/write splitting.
 How to fix: Use a repository with getList()/getById(), or a collection with addFieldToFilter().',
             'recommendation' => 'Use a repository with getList() or getById() methods, or a collection with addFieldToFilter().',

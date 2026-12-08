@@ -6,6 +6,7 @@ use EasyAudit\Core\Scan\Util\Content;
 use EasyAudit\Core\Scan\Util\Formater;
 use EasyAudit\Core\Scan\Util\Modules;
 use EasyAudit\Core\Scan\Util\Xml;
+use EasyAudit\Service\CliWriter;
 
 /**
  * Class Cacheable
@@ -24,6 +25,12 @@ class Cacheable extends AbstractProcessor
      */
     protected array $allowedAreas = ['sales', 'customer', 'gift', 'message'];
 
+    /**
+     * Layout handles of pages served by Full Page Cache to every visitor.
+     * cacheable="false" there costs the most, so it is reported as high.
+     */
+    private const PUBLIC_HANDLE_PATTERN = '/^(default|catalog_|catalogsearch_|cms_)/';
+
     public function getIdentifier(): string
     {
         return 'useCacheable';
@@ -39,7 +46,9 @@ class Cacheable extends AbstractProcessor
         $report = [];
         if (!empty($this->results)) {
             $cnt = count($this->results);
-            echo "  \033[31m✗\033[0m Cacheable=\"false\" blocks: \033[1;31m" . $cnt . "\033[0m\n";
+            // Console icon follows the highest severity found, like the report
+            $severity = in_array('high', array_column($this->results, 'severity'), true) ? 'high' : 'low';
+            CliWriter::resultLine('Cacheable="false" blocks', $cnt, $severity);
             $report[] = [
                 'ruleId' => 'useCacheable',
                 'name' => 'Use of cacheable="false"',
@@ -119,9 +128,14 @@ class Cacheable extends AbstractProcessor
 
         $lineNumber = Content::getLineNumber($fileContent, $blockName);
 
+        $handle = basename($file, '.xml');
+        $isPublicHandle = (bool)preg_match(self::PUBLIC_HANDLE_PATTERN, $handle);
         $msg = "Block '$blockName' uses cacheable=\"false\", which can impact "
             . "performance. Consider using customer sections or ESI instead.";
-        $this->results[] = Formater::formatError($file, $lineNumber, $msg, 'low');
+        if ($isPublicHandle) {
+            $msg .= " Layout handle '$handle' is served by Full Page Cache to every visitor.";
+        }
+        $this->results[] = Formater::formatError($file, $lineNumber, $msg, $isPublicHandle ? 'high' : 'low');
         return $fileContent;
     }
 

@@ -114,15 +114,13 @@ PHP;
         $phpFile = $tempDir . '/Customer.php';
         file_put_contents($phpFile, $phpContent);
 
-        // di.xml with proxy configuration
-        // Note: argument name uses "$customerSession" to match processor's xpath query
-        // (processor passes param name with $ prefix, so di.xml must match)
+        // di.xml with proxy configuration, argument name without "$" as Magento expects
         $diContent = <<<'XML'
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     <type name="Vendor\Module\Model\Customer">
         <arguments>
-            <argument name="$customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
         </arguments>
     </type>
 </config>
@@ -549,6 +547,146 @@ PHP;
 
         unlink($phpFile);
         unlink($diFile);
+        rmdir($tempDir . '/etc');
+        rmdir($tempDir);
+    }
+
+    /**
+     * @dataProvider cronJobProvider
+     */
+    public function testProcessCronJobClasses(string $crontabInstance, int $expectedCount): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_proxy_test_' . uniqid();
+        mkdir($tempDir . '/etc', 0777, true);
+
+        $phpContent = <<<'PHP'
+<?php
+namespace Vendor\Module\Cron;
+
+use Magento\Customer\Model\Session;
+
+class Cleanup
+{
+    public function __construct(
+        private Session $customerSession
+    ) {
+    }
+
+    public function execute(): void
+    {
+    }
+}
+PHP;
+        $phpFile = $tempDir . '/Cleanup.php';
+        file_put_contents($phpFile, $phpContent);
+
+        $diFile = $tempDir . '/etc/di.xml';
+        file_put_contents($diFile, '<?xml version="1.0"?><config></config>');
+
+        $crontabFile = $tempDir . '/etc/crontab.xml';
+        file_put_contents(
+            $crontabFile,
+            '<?xml version="1.0"?><config><group id="default">'
+            . '<job name="vendor_cleanup" instance="' . $crontabInstance . '" method="execute">'
+            . '<schedule>0 * * * *</schedule></job></group></config>'
+        );
+
+        $processor = new ProxyForHeavyClasses();
+
+        ob_start();
+        $processor->process(['php' => [$phpFile], 'di' => [$diFile], 'xml' => [$crontabFile]]);
+        ob_end_clean();
+
+        $this->assertEquals($expectedCount, $processor->getFoundCount());
+
+        unlink($phpFile);
+        unlink($diFile);
+        unlink($crontabFile);
+        rmdir($tempDir . '/etc');
+        rmdir($tempDir);
+    }
+
+    public static function cronJobProvider(): array
+    {
+        return [
+            'declared as cron job' => ['Vendor\Module\Cron\Cleanup', 0],
+            'declared with leading backslash' => ['\\Vendor\Module\Cron\Cleanup', 0],
+            'another class is the cron job' => ['Vendor\Module\Cron\Other', 1],
+        ];
+    }
+
+    public function testProcessSkipsControllerExtendingIntermediateClass(): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_proxy_test_' . uniqid();
+        mkdir($tempDir . '/etc', 0777, true);
+
+        $abstractFile = $tempDir . '/AbstractController.php';
+        file_put_contents($abstractFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Controller\Item;
+
+abstract class AbstractController extends \Magento\Framework\App\Action\Action
+{
+}
+PHP);
+
+        $controllerFile = $tempDir . '/Download.php';
+        file_put_contents($controllerFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Controller\Item;
+
+class Download extends AbstractController
+{
+    public function __construct(
+        \Magento\Framework\App\Action\Context $context,
+        private \Magento\Customer\Model\Session $customerSession
+    ) {
+        parent::__construct($context);
+    }
+}
+PHP);
+
+        // Same shape, but the parent is not a controller: still reported
+        $serviceParentFile = $tempDir . '/AbstractService.php';
+        file_put_contents($serviceParentFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Model;
+
+abstract class AbstractService extends \Magento\Framework\DataObject
+{
+}
+PHP);
+        $serviceFile = $tempDir . '/Service.php';
+        file_put_contents($serviceFile, <<<'PHP'
+<?php
+namespace Vendor\Indirect\Model;
+
+class Service extends AbstractService
+{
+    public function __construct(
+        private \Magento\Customer\Model\Session $customerSession
+    ) {
+    }
+}
+PHP);
+
+        $diFile = $tempDir . '/etc/di.xml';
+        file_put_contents($diFile, '<?xml version="1.0"?><config></config>');
+
+        $processor = new ProxyForHeavyClasses();
+
+        ob_start();
+        $processor->process([
+            'php' => [$abstractFile, $controllerFile, $serviceParentFile, $serviceFile],
+            'di' => [$diFile],
+        ]);
+        $report = $processor->getReport();
+        ob_end_clean();
+
+        $this->assertEquals(1, $processor->getFoundCount());
+        $this->assertStringContainsString('Service.php', $report[0]['files'][0]['file']);
+
+        array_map('unlink', [$abstractFile, $controllerFile, $serviceParentFile, $serviceFile, $diFile]);
         rmdir($tempDir . '/etc');
         rmdir($tempDir);
     }

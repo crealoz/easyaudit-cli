@@ -105,6 +105,37 @@ XML;
         rmdir($tempDir);
     }
 
+    /**
+     * @dataProvider handleSeverityProvider
+     */
+    public function testSeverityDependsOnTheLayoutHandle(string $handle, string $expectedSeverity, bool $shownAsError): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_cacheable_test_' . uniqid();
+        mkdir($tempDir, 0777, true);
+        $file = $tempDir . '/' . $handle . '.xml';
+        file_put_contents($file, '<?xml version="1.0"?><page><body><block name="vendor.banner" cacheable="false"/></body></page>');
+
+        ob_start();
+        $this->processor->process(['xml' => [$file]]);
+        $report = $this->processor->getReport();
+        $console = ob_get_clean();
+        unlink($file);
+        rmdir($tempDir);
+
+        $this->assertSame($expectedSeverity, $report[0]['files'][0]['severity']);
+        $this->assertSame($shownAsError, str_contains($console, '✗'));
+    }
+
+    public static function handleSeverityProvider(): array
+    {
+        return [
+            'default handle' => ['default', 'high', true],
+            'catalog page' => ['catalog_product_view', 'high', true],
+            'cms page' => ['cms_index_index', 'high', true],
+            'private account route' => ['vendor_account_index', 'low', false],
+        ];
+    }
+
     public function testProcessAllowsSalesRelatedBlocks(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_cacheable_test_' . uniqid();

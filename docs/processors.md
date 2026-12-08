@@ -8,17 +8,17 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 |-----------|----------|----------|-------|-------------|
 | [AroundPlugins](#aroundplugins) | DI | Warning/Note | 4 | Around plugins convertible to before/after or overrides |
 | [SameModulePlugins](#samemoduleplugins) | DI | Warning | 1 | Plugins targeting classes in the same module |
-| [MagentoFrameworkPlugin](#magentoframeworkplugin) | DI | Warning | 1 | Plugins on Magento Framework classes |
+| [MagentoFrameworkPlugin](#magentoframeworkplugin) | DI | Warning/Error | 1 | Plugins on Magento Framework classes |
 | [NoProxyInCommands](#noproxyincommands) | DI | Warning | 1 | Console commands without proxy for heavy deps |
 | [Preferences](#preferences) | DI | Error | 1 | Multiple preferences for the same interface |
 | [ProxyForHeavyClasses](#proxyforheavyclasses) | DI | Warning | 1 | Heavy classes injected without proxies |
 | [DiAreaScope](#diareascope) | DI | Note | 1 | Plugins/preferences in global di.xml for area-specific classes |
-| [SpecificClassInjection](#specificclassinjection) | DI | Error/Warning/Note | 7 | Concrete class injection instead of interfaces/factories |
+| [SpecificClassInjection](#specificclassinjection) | DI | Error/Warning/Note | 8 | Concrete class injection instead of interfaces/factories |
 | [HardWrittenSQL](#hardwrittensql) | Code Quality | Error/Warning | 5 | Raw SQL queries in PHP code |
 | [UseOfObjectManager](#useofobjectmanager) | Code Quality | Error/Note | 2 | Direct ObjectManager usage |
 | [UseOfRegistry](#useofregistry) | Code Quality | Warning | 1 | Deprecated Registry usage |
 | [PaymentInterfaceUseAudit](#paymentinterfaceuseaudit) | Code Quality | Error | 1 | Deprecated payment method implementations |
-| [Cacheable](#cacheable) | Templates | Warning | 1 | Blocks with `cacheable="false"` in layout XML |
+| [Cacheable](#cacheable) | Templates | Error/Note | 1 | Blocks with `cacheable="false"` in layout XML |
 | [AdvancedBlockVsViewModel](#advancedblockvsviewmodel) | Templates | Warning/Note | 2 | `$this` usage and data processing in phtml |
 | [Helpers](#helpers) | Templates | Warning | 2 | Deprecated Helper patterns |
 | [InlineStyles](#inlinestyles) | Templates | Low/Medium | 2 | Inline `style` attributes and `<style>` blocks in phtml |
@@ -52,7 +52,7 @@ Detects plugins targeting classes in the same module.
 ### MagentoFrameworkPlugin
 Detects plugins on Magento Framework classes.
 
-- **Severity**: Warning
+- **Severity**: Warning; Error on widely inherited base classes (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…), because every subclass inherits the plugin and gets its own interceptor
 - **Why it matters**: Framework classes are instantiated on every request across all areas. An interceptor on any of them runs in the critical path unconditionally, increasing chain depth for the entire platform. Internal method signatures at this level can also change between minor releases.
 
 ### NoProxyInCommands
@@ -76,6 +76,7 @@ Detects heavy classes (Session, Collection, ResourceModel) injected without prox
 - **Rules**:
   - `noProxyUsedForHeavyClasses` — Heavy classes trigger database connections, configuration reads, or session initialization at construction time. Without a proxy, this cost is paid even when the dependency is never used.
 - **Why it matters**: On widely instantiated parent classes, the cascading effect on memory and initialization time is substantial and entirely avoidable with proxies.
+- **Not reported**: controllers and classes declared as a job `instance` in a `crontab.xml`. Both are instantiated only to run, so the dependency is always used. Console commands are not exempt (see NoProxyInCommands).
 
 ### DiAreaScope
 Detects plugins and preferences in global `di.xml` that target area-specific classes.
@@ -94,7 +95,8 @@ Detects concrete class injection where interfaces or factories should be used.
   - `noResourceModelInjection` (Warning) — Resource model injected directly. Couples business logic to the persistence layer, bypassing the repository pattern.
   - `statefulModelInjection` (Warning) — Class extending AbstractModel injected directly. Shared mutable state causes stale data and side effects.
   - `statefulBuilderInjection` (Note) — Stateful framework builder (`FilterBuilder`, `FilterGroupBuilder`, `SortOrderBuilder`) injected directly instead of through its factory. Couples unrelated operations through a shared mutable instance; framework convention is `*Factory` + `create()` per-method. `SearchCriteriaBuilder` is intentionally excluded.
-  - `specificClassInjection` (Warning) — Generic concrete class injection where an interface or factory would be more appropriate. May have false positives — verify manually.
+  - `blockInjection` (Warning) — Block class injected into a constructor. A Block belongs to the layout and carries rendering state; injected through DI it is used as a helper. Move the shared logic to a ViewModel or a service.
+  - `specificClassInjection` (Warning/Note) — Generic concrete class injection where an interface or factory would be more appropriate. When the injected class is part of the scanned code, the finding is graded by its `implements` clause: a service interface is named in the message (Warning); a class that declares no interface is a Note; a class implementing only a marker or generic interface (`ArgumentInterface`, `OptionSourceInterface`, `Option\ArrayInterface`) is not reported. Classes outside the scanned code under a `ViewModel` or `Source` namespace are not reported either; other unknown classes stay a Warning to verify manually.
 - **Why it matters**: Concrete injection tightly couples dependent classes to specific implementations, reducing substitutability and making unit testing significantly harder. When concrete classes accumulate across a codebase, the cost of any refactoring increases.
 
 ---
@@ -106,7 +108,7 @@ Detects raw SQL queries in PHP code.
 
 - **Severity**: Error / Warning
 - **Rules**:
-  - `hard-written-sql-select` (Error) — Raw SELECT queries bypass parameter binding and the data abstraction layer, creating SQL injection risk.
+  - `hard-written-sql-select` (Error) — Raw SELECT queries bypass the data abstraction layer and make schema dependencies implicit. They are an SQL injection vector when a value is concatenated instead of bound; a query built only from constants and `getTableName()` results is not injectable but can still be a performance problem.
   - `hard-written-sql-delete` (Error) — Raw DELETE queries bypass the event system and referential integrity checks.
   - `hard-written-sql-insert` (Warning) — Raw INSERT queries bypass validation, event dispatch, and indexing triggers.
   - `hard-written-sql-update` (Warning) — Raw UPDATE queries bypass the event system and can silently overwrite data without triggering reindexing.
@@ -145,7 +147,7 @@ Detects deprecated payment method implementations.
 ### Cacheable
 Detects blocks with `cacheable="false"` in layout XML.
 
-- **Severity**: Warning
+- **Severity**: Error on layout handles served by Full Page Cache to every visitor (`default`, `catalog_*`, `catalogsearch_*`, `cms_*`); Note on other handles (private routes, AJAX handles), where the impact depends on whether the page is cached at all
 - **Rules**:
   - `useCacheable` — A single `cacheable="false"` anywhere in the layout hierarchy disables Full Page Cache for the entire page, for every visitor.
 - **Why it matters**: Every request hits the full application stack and database. At any meaningful traffic level, this is one of the most damaging performance anti-patterns in Magento 2, and it often goes unnoticed because the effect is global rather than localized to the block.

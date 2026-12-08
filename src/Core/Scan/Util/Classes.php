@@ -7,7 +7,7 @@ use EasyAudit\Exception\Scanner\NoChildrenException;
 
 class Classes
 {
-    private static array $hierarchy = ['children' => [], 'classToFile' => []];
+    private static array $hierarchy = ['children' => [], 'classToFile' => [], 'parents' => []];
     private static array $processedFiles = [];
     /**
      * Basic PHP types
@@ -314,6 +314,11 @@ class Classes
             }
             $namespace = trim($nsMatch[1]);
 
+            // Register every declared class, so classes without a parent can be resolved too
+            if (preg_match('/^\s*(?:abstract\s+|final\s+|readonly\s+)*class\s+(\w+)/m', $content, $declarationMatch)) {
+                self::$hierarchy['classToFile'][$namespace . '\\' . $declarationMatch[1]] = $file;
+            }
+
             if (!preg_match('/class\s+(\w+)\s+extends\s+([^\s{]+)/', $content, $classMatch)) {
                 continue;
             }
@@ -325,6 +330,7 @@ class Classes
             $parentFqcn = self::resolveShortClassName($parentShortName, $content, $namespace);
 
             self::$hierarchy['children'][$parentFqcn][] = $className;
+            self::$hierarchy['parents'][$className] = $parentFqcn;
         }
     }
 
@@ -419,6 +425,34 @@ class Classes
     }
 
     /**
+     * Get the file declaring a class among the files given to buildClassHierarchy().
+     */
+    public static function getScannedClassFile(string $className): ?string
+    {
+        return self::$hierarchy['classToFile'][ltrim($className, '\\')] ?? null;
+    }
+
+    /**
+     * Get the fully qualified names of the interfaces a class declares in its "implements" clause.
+     */
+    public static function getImplementedInterfaces(string $fileContent): array
+    {
+        if (!preg_match('/\bclass\s+\w+(?:\s+extends\s+[\w\\\\]+)?\s+implements\s+([^{]+)\{/', $fileContent, $match)) {
+            return [];
+        }
+        $namespace = preg_match('/namespace\s+([^;]+);/', $fileContent, $nsMatch) ? trim($nsMatch[1]) : '';
+
+        $interfaces = [];
+        foreach (explode(',', $match[1]) as $interface) {
+            $interface = trim($interface);
+            if ($interface !== '') {
+                $interfaces[] = self::resolveShortClassName($interface, $fileContent, $namespace);
+            }
+        }
+        return $interfaces;
+    }
+
+    /**
      * Check if a class extends a given fully qualified class name.
      *
      * Handles: `extends \FQCN`, `extends FQCN`, and `use FQCN; extends ShortName`.
@@ -484,6 +518,27 @@ class Classes
             || str_contains($fileContent, 'Magento\Framework\App\Action\HttpGetActionInterface')
             || str_contains($fileContent, 'Magento\Framework\App\Action\HttpPostActionInterface')
             || str_contains($fileContent, 'Magento\Backend\App\Action');
+    }
+
+    /**
+     * Check if a class is a controller, directly or through a parent found in the scanned files.
+     * Requires buildClassHierarchy() to have been called for indirect inheritance.
+     */
+    public static function isControllerInHierarchy(string $fileContent): bool
+    {
+        $visited = [];
+        while (true) {
+            if (self::isControllerClass($fileContent)) {
+                return true;
+            }
+            $parent = self::$hierarchy['parents'][self::extractClassName($fileContent)] ?? null;
+            $parentFile = $parent !== null ? (self::$hierarchy['classToFile'][$parent] ?? null) : null;
+            if ($parentFile === null || isset($visited[$parentFile])) {
+                return false;
+            }
+            $visited[$parentFile] = true;
+            $fileContent = (string)@file_get_contents($parentFile);
+        }
     }
 
     /**

@@ -147,6 +147,9 @@ class CountOnCollection extends AbstractProcessor
         $phpCountPattern = '/\bcount\s*\(\s*' . $cleanProperty . '\s*\)/';
         if (preg_match_all($phpCountPattern, $fileContent, $matches, PREG_OFFSET_CAPTURE)) {
             foreach ($matches[0] as $match) {
+                if ($this->isIteratedInSameFunction($fileContent, $match[1], $cleanProperty)) {
+                    continue;
+                }
                 $line = substr_count(substr($fileContent, 0, $match[1]), "\n") + 1;
                 $msg = "count({$property}) loads all collection items into memory. "
                     . "Use {$property}->getSize() instead for a COUNT(*) SQL query.";
@@ -159,6 +162,9 @@ class CountOnCollection extends AbstractProcessor
         $methodCountPattern = '/' . $cleanProperty . '->count\s*\(/';
         if (preg_match_all($methodCountPattern, $fileContent, $matches, PREG_OFFSET_CAPTURE)) {
             foreach ($matches[0] as $match) {
+                if ($this->isIteratedInSameFunction($fileContent, $match[1], $cleanProperty)) {
+                    continue;
+                }
                 $line = substr_count(substr($fileContent, 0, $match[1]), "\n") + 1;
                 $msg = "{$property}->count() loads all collection items into memory. "
                     . "Use {$property}->getSize() instead for a COUNT(*) SQL query.";
@@ -166,6 +172,24 @@ class CountOnCollection extends AbstractProcessor
                 $this->foundCount++;
             }
         }
+    }
+
+    /**
+     * Check if the collection is also iterated in the function containing the count() call.
+     * The collection is then loaded anyway: getSize() would only add a COUNT(*) query.
+     */
+    private function isIteratedInSameFunction(string $fileContent, int $offset, string $cleanProperty): bool
+    {
+        // ponytail: scope = enclosing "function" keyword, closures included; use a tokenizer if this misfires
+        $functionStart = strrpos(substr($fileContent, 0, $offset), 'function ');
+        $scope = $functionStart === false ? null : Functions::extractBraceBlock($fileContent, $functionStart);
+        // Templates and code outside functions: the whole file is the scope
+        $scope ??= $fileContent;
+
+        return (bool)preg_match(
+            '/\bforeach\s*\(\s*' . $cleanProperty . '\s+as\b|' . $cleanProperty . '->getItems\s*\(/',
+            $scope
+        );
     }
 
     /**

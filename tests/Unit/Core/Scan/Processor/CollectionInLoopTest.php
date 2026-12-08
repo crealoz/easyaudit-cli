@@ -173,6 +173,31 @@ PHP;
         rmdir($tempDir);
     }
 
+    public function testReportsTheLineOfTheLoadWhenCommentsPrecedeIt(): void
+    {
+        // 30 lines of docblocks before the loop: more than the +/-10 line search window
+        $docblock = "    /**\n" . str_repeat("     * Some documentation line\n", 28) . "     */\n";
+        $content = "<?php\nnamespace Vendor\\Module\\Model;\n\nclass Loader\n{\n" . $docblock
+            . "    public function run(array \$ids): void\n    {\n"
+            . "        foreach (\$ids as \$id) {\n"
+            . "            // load one by one\n"
+            . "            \$this->repository->getById(\$id);\n"
+            . "        }\n    }\n}\n";
+        $expectedLine = substr_count(substr($content, 0, strpos($content, '->getById(')), "\n") + 1;
+
+        $file = sys_get_temp_dir() . '/easyaudit_loop_' . uniqid() . '.php';
+        file_put_contents($file, $content);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(1, $this->processor->getFoundCount());
+        $this->assertEquals($expectedLine, $report[0]['files'][0]['startLine']);
+    }
+
     public function testGetReportHasEmptyFilesWhenNoIssues(): void
     {
         $processor = new CollectionInLoop();
