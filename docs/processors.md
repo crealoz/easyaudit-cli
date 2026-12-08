@@ -8,7 +8,7 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 |-----------|----------|----------|-------|-------------|
 | [AroundPlugins](#aroundplugins) | DI | Warning/Note | 4 | Around plugins convertible to before/after or overrides |
 | [SameModulePlugins](#samemoduleplugins) | DI | Warning | 1 | Plugins targeting classes in the same module |
-| [MagentoFrameworkPlugin](#magentoframeworkplugin) | DI | Warning | 1 | Plugins on Magento Framework classes |
+| [MagentoFrameworkPlugin](#magentoframeworkplugin) | DI | Warning/Error | 1 | Plugins on Magento Framework classes |
 | [NoProxyInCommands](#noproxyincommands) | DI | Warning | 1 | Console commands without proxy for heavy deps |
 | [Preferences](#preferences) | DI | Error | 1 | Multiple preferences for the same interface |
 | [ProxyForHeavyClasses](#proxyforheavyclasses) | DI | Warning | 1 | Heavy classes injected without proxies |
@@ -52,7 +52,7 @@ Detects plugins targeting classes in the same module.
 ### MagentoFrameworkPlugin
 Detects plugins on Magento Framework classes.
 
-- **Severity**: Warning
+- **Severity**: Warning; Error on widely inherited base classes (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…), because every subclass inherits the plugin and gets its own interceptor
 - **Why it matters**: Framework classes are instantiated on every request across all areas. An interceptor on any of them runs in the critical path unconditionally, increasing chain depth for the entire platform. Internal method signatures at this level can also change between minor releases.
 
 ### NoProxyInCommands

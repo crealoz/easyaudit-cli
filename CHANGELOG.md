@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AdvancedBlockVsViewModel**: `$block->getData()` on a layout argument whose key ends with `view_model` / `viewModel` (e.g. `attachment_view_model`) is recognised as getting a ViewModel and no longer reported as `dataCrunchInPhtml` (#25).
 - **AroundPlugins**: an around plugin that returns without calling `$proceed` on one branch (early return before the call) is a genuine around plugin and is no longer reported as convertible to a before plugin (#20).
 - **CountOnCollection**: `count()` on a collection that is iterated (`foreach`) or read with `getItems()` in the same function is no longer reported. The collection is loaded anyway, so `getSize()` would only add a `COUNT(*)` query (#19).
+- **MagentoFrameworkPlugin**: a plugin on a widely inherited base class (`AbstractModel`, `AbstractDb`, `AbstractCollection`, `DataObject`, `AbstractBlock`, `Template`, `Action`…) is now reported as high instead of medium, since every subclass inherits it (#26).
 
 ### Upgrade notes
 

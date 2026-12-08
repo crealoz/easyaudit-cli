@@ -73,6 +73,37 @@ XML;
         rmdir($tempDir);
     }
 
+    /**
+     * @dataProvider severityProvider
+     */
+    public function testSeverityDependsOnHowWidelyTheClassIsInherited(string $target, string $expectedSeverity): void
+    {
+        $diFile = sys_get_temp_dir() . '/easyaudit_framework_' . uniqid() . '.xml';
+        file_put_contents(
+            $diFile,
+            '<?xml version="1.0"?><config><type name="' . $target . '">'
+            . '<plugin name="p" type="Vendor\Module\Plugin\P"/></type></config>'
+        );
+
+        $processor = new MagentoFrameworkPlugin();
+        ob_start();
+        $processor->process(['di' => [$diFile]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+        unlink($diFile);
+
+        $this->assertSame($expectedSeverity, $report[0]['files'][0]['severity']);
+    }
+
+    public static function severityProvider(): array
+    {
+        return [
+            'widely inherited base class' => ['Magento\Framework\Model\AbstractModel', 'high'],
+            'same with leading backslash' => ['\\Magento\Framework\DataObject', 'high'],
+            'ordinary framework class' => ['Magento\Framework\App\Action\Forward', 'medium'],
+        ];
+    }
+
     public function testProcessIgnoresNonFrameworkPlugin(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_framework_test_' . uniqid();
