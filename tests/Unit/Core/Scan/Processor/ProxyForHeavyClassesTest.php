@@ -114,15 +114,13 @@ PHP;
         $phpFile = $tempDir . '/Customer.php';
         file_put_contents($phpFile, $phpContent);
 
-        // di.xml with proxy configuration
-        // Note: argument name uses "$customerSession" to match processor's xpath query
-        // (processor passes param name with $ prefix, so di.xml must match)
+        // di.xml with proxy configuration, argument name without "$" as Magento expects
         $diContent = <<<'XML'
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     <type name="Vendor\Module\Model\Customer">
         <arguments>
-            <argument name="$customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
         </arguments>
     </type>
 </config>

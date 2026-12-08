@@ -204,7 +204,8 @@ class ProxyForHeavyClasses extends AbstractProcessor
             }
 
             // Check for: <type name="ClassName"><arguments><argument name="paramName">ParamClassName\Proxy</argument>
-            $xpath = "//type[@name='$className']//argument[@name='$paramName']";
+            // di.xml argument names carry no "$", unlike the parsed constructor parameter
+            $xpath = "//type[@name='$className']//argument[@name='" . ltrim($paramName, '$') . "']";
             $arguments = $xml->xpath($xpath);
 
             if (!empty($arguments)) {
