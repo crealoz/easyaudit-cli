@@ -734,4 +734,45 @@ PHP;
         $this->assertStringNotContainsString('fallback', $entry['message']);
         $this->assertArrayNotHasKey('fallback', $entry['metadata']);
     }
+
+    public function testCallSpanningTwoLinesIsReportedOnItsFirstLine(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_om_' . uniqid() . '.php';
+        file_put_contents($file, <<<'PHP'
+<?php
+declare(strict_types=1);
+
+namespace Acme\Demo\Model;
+
+use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Serialize\Serializer\FormData;
+
+class Example
+{
+    private FormData $formDataSerializer;
+
+    public function __construct(
+        ?FormData $formDataSerializer = null
+    ) {
+        $this->formDataSerializer = $formDataSerializer ?: ObjectManager::getInstance()
+            ->get(FormData::class);
+    }
+}
+PHP);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $lines = [];
+        foreach ($report as $rule) {
+            foreach ($rule['files'] as $entry) {
+                $lines[] = $entry['startLine'];
+            }
+        }
+        $this->assertContains(16, $lines);
+        $this->assertNotContains(1, $lines);
+    }
 }

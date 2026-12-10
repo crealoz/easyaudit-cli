@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ProxyForHeavyClasses**: when the reported class is a block class or an object argument (ViewModel) of a `default.xml` layout, the message says it is instantiated on every page and the metadata carries `everyPage: true` (#33).
 - **UseOfObjectManager**: for a constructor fallback (`$x ?? ObjectManager::getInstance()->get(X::class)`), the message now says whether the fallback is live (how many direct subclasses in the scanned code do not pass the argument to `parent::__construct()`) or dead there, and the metadata carries the counts (#31).
 
+### Fixed
+
+- **Line numbers**: a finding whose match spans several lines (e.g. `ObjectManager::getInstance()` then `->get(X::class)` on the next line) was reported on line 1. `Content::getLineNumber()` now finds multi-line matches and reports their first line, for every processor using it (#39).
+
 ## [2.1.0] 2026-12-08
 
 Fewer false positives and graded severities, following a field report on a large custom module.

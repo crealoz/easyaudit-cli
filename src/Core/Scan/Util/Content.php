@@ -6,16 +6,17 @@ class Content
 {
     public static function getLineNumber(string $fileContent, string $searchString, int $afterLine = 0): int
     {
-        $lines = explode("\n", $fileContent);
-        foreach ($lines as $lineNumber => $line) {
-            if ($afterLine > 0 && ($lineNumber + 1) <= $afterLine) {
-                continue;
+        // Search by offset so a search string spanning several lines is found too (#39)
+        $start = 0;
+        for ($i = 0; $i < $afterLine; $i++) {
+            $newline = strpos($fileContent, "\n", $start);
+            if ($newline === false) {
+                return 0;
             }
-            if (str_contains($line, $searchString)) {
-                return $lineNumber + 1; // Line numbers start at 1
-            }
+            $start = $newline + 1;
         }
-        return 0; // Not found
+        $pos = $searchString === '' ? false : strpos($fileContent, $searchString, $start);
+        return $pos === false ? 0 : substr_count($fileContent, "\n", 0, $pos) + 1;
     }
 
     public static function extractContent(string $fileContent, int $startLine, int $endLine): string
