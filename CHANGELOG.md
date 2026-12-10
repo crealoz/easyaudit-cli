@@ -5,7 +5,9 @@ All notable changes to EasyAudit CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.0] Unreleased
+## [2.2.0] 2026-12-10
+
+Four new rules, findings that say how much each problem weighs, and fixes from a field report on a Magento 2.4.8 project.
 
 ### Added
 
