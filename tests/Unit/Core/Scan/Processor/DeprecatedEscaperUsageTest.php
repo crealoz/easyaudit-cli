@@ -157,4 +157,26 @@ class DeprecatedEscaperUsageTest extends TestCase
         $this->assertArrayHasKey('longDescription', $entry);
         $this->assertArrayHasKey('files', $entry);
     }
+
+    public function testMergedEntryWritesIdenticalMessagesOnce(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_escaper_' . uniqid() . '.phtml';
+        file_put_contents($file, <<<'PHTML'
+<?php
+/** @var \Magento\Framework\View\Element\Template $block */
+?>
+<p><?= $block->escapeHtml(__('First')) ?></p>
+<p><?= $block->escapeHtml(__('Second')) ?></p>
+PHTML);
+
+        ob_start();
+        $this->processor->process(['phtml' => [$file]]);
+        $report = $this->processor->getReport();
+        ob_end_clean();
+        unlink($file);
+
+        $entry = $report[0]['files'][0];
+        $this->assertSame(2, $entry['count']);
+        $this->assertStringNotContainsString("\n", $entry['message']);
+    }
 }
