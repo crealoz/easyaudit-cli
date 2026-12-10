@@ -191,4 +191,18 @@ class ModulesTest extends TestCase
         @rmdir($tempDir . '/SomeDir');
         @rmdir($tempDir);
     }
+
+    public function testIsSameModuleFalseForMagentoFramework(): void
+    {
+        $this->assertFalse(Modules::isSameModule(
+            'Magento\Framework\Model\ExecuteCommitCallbacks',
+            'Magento\Framework\DB\Adapter\AdapterInterface'
+        ));
+    }
+
+    public function testIsMagentoBaseDi(): void
+    {
+        $this->assertTrue(Modules::isMagentoBaseDi('/var/www/app/etc/di.xml'));
+        $this->assertFalse(Modules::isMagentoBaseDi('/var/www/app/code/Acme/Demo/etc/di.xml'));
+    }
 }

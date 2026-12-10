@@ -71,9 +71,19 @@ class Modules
         $partsA = explode('\\', $classA);
         $partsB = explode('\\', $classB);
 
+        // Magento\Framework is a library, not a module: its second segment names no module (#40)
         return isset($partsA[1], $partsB[1])
+            && !($partsA[0] === 'Magento' && $partsA[1] === 'Framework')
             && $partsA[0] === $partsB[0]
             && $partsA[1] === $partsB[1];
+    }
+
+    /**
+     * Magento's own app/etc/di.xml, copied into every project by magento/magento2-base: not project code.
+     */
+    public static function isMagentoBaseDi(string $file): bool
+    {
+        return str_ends_with(str_replace('\\', '/', $file), 'app/etc/di.xml');
     }
 
     /**

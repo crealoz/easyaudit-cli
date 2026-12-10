@@ -23,6 +23,9 @@ class SameModulePlugins extends AbstractProcessor
         }
 
         foreach ($files['di'] as $file) {
+            if (Modules::isMagentoBaseDi($file)) {
+                continue;
+            }
             $xml = DiScope::loadXml($file);
             if ($xml === false) {
                 continue;

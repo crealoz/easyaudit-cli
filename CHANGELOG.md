@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Line numbers**: a finding whose match spans several lines (e.g. `ObjectManager::getInstance()` then `->get(X::class)` on the next line) was reported on line 1. `Content::getLineNumber()` now finds multi-line matches and reports their first line, for every processor using it (#39).
+- **SameModulePlugins / MagentoFrameworkPlugin**: Magento's own `app/etc/di.xml` (shipped by `magento/magento2-base`) is no longer scanned by these two processors, and `Magento\Framework` classes are no longer considered one module by `sameModulePlugin` (#40).
 
 ## [2.1.0] 2026-12-08
 
