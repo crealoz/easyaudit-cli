@@ -226,4 +226,26 @@ XML;
         // The processor overrides getFoundCount to always return 0
         $this->assertEquals(0, $this->processor->getFoundCount());
     }
+
+    public function testIgnoresMagentoBaseAppEtcDiXml(): void
+    {
+        $dir = sys_get_temp_dir() . '/easyaudit_base_di_' . uniqid() . '/app/etc';
+        mkdir($dir, 0777, true);
+        $file = $dir . '/di.xml';
+        file_put_contents($file, <<<'XML'
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magento\Framework\DB\Adapter\AdapterInterface">
+        <plugin name="execute_commit_callbacks" type="Magento\Framework\Model\ExecuteCommitCallbacks" />
+    </type>
+</config>
+XML);
+
+        ob_start();
+        $this->processor->process(['di' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertEquals(0, $this->processor->getFoundCount());
+    }
 }

@@ -5,6 +5,28 @@ All notable changes to EasyAudit CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] Unreleased
+
+### Added
+
+- **HighFrequencyObserver** (new processor, rule `highFrequencyObserver`, low): inventory of the observers declared in `events.xml` on events dispatched on every request, once per block rendered, or once per model or collection loaded (#34).
+- **MissingForeignKey** (new processor, rule `missingForeignKey`, low): integer `*_id` columns of `db_schema.xml` that are neither the table's own identifier nor covered by a foreign key constraint (#32).
+- **SaveInLoop** (new processor, rule `magento.performance.save-in-loop`, medium): `save()` called inside a loop in a storefront controller. It reuses the loop detection of `CollectionInLoop`, which is unchanged in behaviour (#36).
+- **UnescapedOutput** (new processor, rule `magento.template.unescaped-output`): `<?= … ?>` and `<?php echo … ?>` output in phtml templates that is neither escaped nor marked `@noEscape`. High, except the translation of a plain literal (`__('Text')`), reported as low (#30).
+
+### Changed
+
+- **HardWrittenSQL**: `hard-written-sql-select` is reported as medium instead of high when the statement holding the query uses no variable other than table name lookups (`getTableName()`, `getTable()`, `getMainTable()`). Such a query is not injectable; the message points at its cost instead. Any other variable, bound arguments included, keeps the finding high (#28).
+- **Helpers**: `extensionOfAbstractHelper` and `helpersInsteadOfViewModels` findings now carry the size of the helper (public methods, constructor dependencies, other scanned files referencing it), in the message and in the metadata, and are listed worst first (#35).
+- **ProxyForHeavyClasses**: when the reported class is a block class or an object argument (ViewModel) of a `default.xml` layout, the message says it is instantiated on every page and the metadata carries `everyPage: true` (#33).
+- **UseOfObjectManager**: for a constructor fallback (`$x ?? ObjectManager::getInstance()->get(X::class)`), the message now says whether the fallback is live (how many direct subclasses in the scanned code do not pass the argument to `parent::__construct()`) or dead there, and the metadata carries the counts (#31).
+
+### Fixed
+
+- **Line numbers**: a finding whose match spans several lines (e.g. `ObjectManager::getInstance()` then `->get(X::class)` on the next line) was reported on line 1. `Content::getLineNumber()` now finds multi-line matches and reports their first line, for every processor using it (#39).
+- **SameModulePlugins / MagentoFrameworkPlugin**: Magento's own `app/etc/di.xml` (shipped by `magento/magento2-base`) is no longer scanned by these two processors, and `Magento\Framework` classes are no longer considered one module by `sameModulePlugin` (#40).
+- **Report entries**: when detections on consecutive lines are merged, identical messages are written once; `count` still carries the number of detections (#41).
+
 ## [2.1.0] 2026-12-08
 
 Fewer false positives and graded severities, following a field report on a large custom module.

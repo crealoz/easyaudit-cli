@@ -21,7 +21,7 @@ class CollectionInLoop extends AbstractProcessor
     /**
      * Patterns that indicate single-entity loading (N+1 risk)
      */
-    private const LOAD_PATTERNS = [
+    protected const LOAD_PATTERNS = [
         '->load(' => 'Model ->load() call inside loop',
         '->getFirstItem()' => 'Collection ->getFirstItem() call inside loop',
         '->getById(' => 'Repository ->getById() call inside loop',
@@ -75,6 +75,9 @@ class CollectionInLoop extends AbstractProcessor
         }
 
         foreach ($files['php'] as $file) {
+            if (!$this->appliesTo($file)) {
+                continue;
+            }
             $fileContent = file_get_contents($file);
             if ($fileContent === false) {
                 continue;
@@ -93,8 +96,27 @@ class CollectionInLoop extends AbstractProcessor
         }
 
         if (!empty($this->results)) {
-            CliWriter::resultLine('N+1 patterns (load in loop)', count($this->results), 'medium');
+            CliWriter::resultLine($this->getResultLabel(), count($this->results), 'medium');
         }
+    }
+
+    /**
+     * Files the processor looks at. Overridden by processors reusing the loop detection.
+     */
+    protected function appliesTo(string $file): bool
+    {
+        return true;
+    }
+
+    protected function getResultLabel(): string
+    {
+        return 'N+1 patterns (load in loop)';
+    }
+
+    protected function buildMessage(string $description): string
+    {
+        return "$description. This causes N+1 queries. Load all needed entities "
+            . "before the loop using getList() or a filtered collection.";
     }
 
     private function detectLoadInLoops(string $cleanedContent, string $file, string $originalContent): void
@@ -122,7 +144,7 @@ class CollectionInLoop extends AbstractProcessor
         string $file,
         string $originalContent
     ): void {
-        foreach (self::LOAD_PATTERNS as $pattern => $description) {
+        foreach (static::LOAD_PATTERNS as $pattern => $description) {
             if (!str_contains($loopBody, $pattern)) {
                 continue;
             }
@@ -135,10 +157,7 @@ class CollectionInLoop extends AbstractProcessor
             // Find actual line in original content
             $lineNumber = Content::findApproximateLine($originalContent, $pattern, $approximateLine);
 
-            $msg = "$description. This causes N+1 queries. Load all needed entities "
-                . "before the loop using getList() or a filtered collection.";
-
-            $this->results[] = Formater::formatError($file, $lineNumber, $msg, 'medium');
+            $this->results[] = Formater::formatError($file, $lineNumber, $this->buildMessage($description), 'medium');
             $this->foundCount++;
         }
     }

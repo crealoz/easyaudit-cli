@@ -198,11 +198,36 @@ How to fix: Use collection join() methods or addFieldToFilter() with proper tabl
 
             $message = $this->createMessage($sqlType, $matchedText, $config['recommendation']);
             $severity = $this->adjustSeverity($file, $config['severity']);
+            if ($sqlType === 'SELECT' && $severity === 'high' && $this->isBuiltFromConstantsOnly($cleanedContent, $offset)) {
+                $severity = 'medium';
+                $message .= ' The query is built only from constants and table names: it is not injectable, '
+                    . 'but check its cost (subquery or derived table over a whole table).';
+            }
 
             $error = Formater::formatError($file, $actualLineNumber, $message, $severity);
             $this->storeResult($sqlType, $error);
             $this->foundCount++;
         }
+    }
+
+    /**
+     * Check that no variable takes part in the statement holding the query, table name lookups aside.
+     * Anything else (a concatenated or interpolated value, a bound argument) keeps the default severity.
+     */
+    private function isBuiltFromConstantsOnly(string $cleanedContent, int $offset): bool
+    {
+        // ponytail: statement = text up to the next ";" (2000 chars at most); use the tokenizer if this misgrades
+        $statementEnd = strpos($cleanedContent, ';', $offset);
+        $length = $statementEnd === false ? 2000 : min(2000, $statementEnd - $offset);
+        $statement = substr($cleanedContent, $offset, $length);
+
+        $withoutTableLookups = preg_replace(
+            '/\$\w+(?:->\w+(?:\(\))?)*->(?:getTableName|getTable|getMainTable)\s*\([^)]*\)/',
+            '',
+            $statement
+        );
+
+        return !str_contains((string)$withoutTableLookups, '$');
     }
 
     /**

@@ -23,8 +23,12 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [Helpers](#helpers) | Templates | Warning | 2 | Deprecated Helper patterns |
 | [InlineStyles](#inlinestyles) | Templates | Low/Medium | 2 | Inline `style` attributes and `<style>` blocks in phtml |
 | [DeprecatedEscaperUsage](#deprecatedescaperusage) | Templates | Warning/Error | 1 | Deprecated escape methods on $block/$this |
+| [UnescapedOutput](#unescapedoutput) | Templates | Error/Note | 1 | Values printed in phtml templates without escaping |
 | [CollectionInLoop](#collectioninloop) | Performance | Warning | 1 | N+1 queries: model/repository loading inside loops |
 | [CountOnCollection](#countoncollection) | Performance | Warning | 1 | count() on collections instead of getSize() |
+| [HighFrequencyObserver](#highfrequencyobserver) | Performance | Note | 1 | Observers on events dispatched on every request or many times per request |
+| [MissingForeignKey](#missingforeignkey) | Architecture | Note | 1 | `*_id` columns of db_schema.xml without a foreign key |
+| [SaveInLoop](#saveinloop) | Performance | Warning | 1 | save() inside a loop in a storefront controller |
 | [BlockViewModelRatio](#blockviewmodelratio) | Architecture | Note | 1 | High block-to-viewmodel ratio per module |
 | [UnusedModules](#unusedmodules) | Architecture | Note | 1 | Modules present but disabled in config.php |
 
@@ -76,6 +80,7 @@ Detects heavy classes (Session, Collection, ResourceModel) injected without prox
 - **Rules**:
   - `noProxyUsedForHeavyClasses` — Heavy classes trigger database connections, configuration reads, or session initialization at construction time. Without a proxy, this cost is paid even when the dependency is never used.
 - **Why it matters**: On widely instantiated parent classes, the cascading effect on memory and initialization time is substantial and entirely avoidable with proxies.
+- **Every page**: when the reported class is a block class or an object argument (ViewModel) of a `default.xml` layout, the message says so and the metadata carries `everyPage: true`. The severity is already the highest one, so this is a priority hint, not a new level.
 - **Not reported**: controllers and classes declared as a job `instance` in a `crontab.xml`. Both are instantiated only to run, so the dependency is always used. Console commands are not exempt (see NoProxyInCommands).
 
 ### DiAreaScope
@@ -108,7 +113,7 @@ Detects raw SQL queries in PHP code.
 
 - **Severity**: Error / Warning
 - **Rules**:
-  - `hard-written-sql-select` (Error) — Raw SELECT queries bypass the data abstraction layer and make schema dependencies implicit. They are an SQL injection vector when a value is concatenated instead of bound; a query built only from constants and `getTableName()` results is not injectable but can still be a performance problem.
+  - `hard-written-sql-select` (Error; Warning when the statement holds no variable other than table name lookups) — Raw SELECT queries bypass the data abstraction layer and make schema dependencies implicit. They are an SQL injection vector when a value is concatenated instead of bound; a query built only from constants and `getTableName()` results is not injectable but can still be a performance problem.
   - `hard-written-sql-delete` (Error) — Raw DELETE queries bypass the event system and referential integrity checks.
   - `hard-written-sql-insert` (Warning) — Raw INSERT queries bypass validation, event dispatch, and indexing triggers.
   - `hard-written-sql-update` (Warning) — Raw UPDATE queries bypass the event system and can silently overwrite data without triggering reindexing.
@@ -123,6 +128,7 @@ Detects direct ObjectManager usage.
   - `replaceObjectManager` (Error) — Direct `ObjectManager::getInstance()` or `$objectManager->get()/create()` calls. Hides dependencies from the DI graph and makes the class untestable.
   - `useless-object-manager-import` (Note) — ObjectManager imported but never used. Dead import that adds noise and may confuse developers.
 - **Why it matters**: Direct ObjectManager usage bypasses constructor injection, proxy and preference configurations, and makes it impossible to trace the full dependency graph statically.
+- **Constructor fallback**: for `$x ?? ObjectManager::getInstance()->get(X::class)` in a constructor, the message says whether the fallback is live (how many direct subclasses in the scanned code do not pass the argument to `parent::__construct()`) or dead there. The metadata carries `fallback: {parameter, subclasses, notPassing}`. Subclasses outside the scanned code cannot be counted.
 
 ### UseOfRegistry
 Detects deprecated Registry usage.
@@ -167,6 +173,7 @@ Detects deprecated Helper patterns.
 - **Severity**: Warning
 - **Rules**:
   - `extensionOfAbstractHelper` — Helper class extends `\Magento\Framework\App\Helper\AbstractHelper`. This pattern is deprecated in Magento 2.
+  - Each helper finding carries its size: number of public methods, of constructor dependencies and of other scanned files that reference the class. Findings are listed worst first, so the catch-all helpers to split come at the top.
   - `helpersInsteadOfViewModels` — Template uses `$this->helper()` to retrieve a Helper. Should be replaced with a ViewModel.
 - **Why it matters**: Helpers are instantiated at layout load time as part of the object graph, regardless of whether the template is rendered. They are nearly impossible to mock in unit tests due to their AbstractHelper dependency.
 
@@ -187,6 +194,14 @@ Detects deprecated escape method calls on `$block` or `$this` instead of `$escap
 
 ---
 
+### UnescapedOutput
+Detects values printed in phtml templates without escaping.
+
+- **Severity**: Error; Note for the translation of a plain literal
+- **Rules**:
+  - `magento.template.unescaped-output` — `<?= … ?>` or `<?php echo … ?>` whose expression is neither escaped nor marked as safe. Not reported: `escapeHtml()` / `escapeHtmlAttr()` / `escapeUrl()` / `escapeJs()` / `escapeCss()` calls, methods whose name contains `Html` (`getChildHtml()`, `toHtml()`…), `$secureRenderer` output, `/* @noEscape */`, numeric casts, `count()` and plain literals. `__('Text')` with a literal and no argument is a Note: its text comes from translation files, not from user data.
+- **Why it matters**: A value printed as is ends up in the page as HTML. If it comes from a customer, an admin user, an import or an API, it can carry markup or script. Escaping at output is the only place where the context (HTML, attribute, URL, JavaScript) is known. The check looks at the expression only: it does not verify that the escaping method matches the context.
+
 ## Performance
 
 ### CollectionInLoop
@@ -202,6 +217,22 @@ Detects `count()` usage on Magento collections instead of `getSize()`.
 - **Why it matters**: `count($collection)` triggers a full `SELECT *` query, loading all matching records into PHP memory just to produce a single integer. `getSize()` issues a `COUNT(*)` query at the database level and returns only the integer. The performance difference is orders of magnitude on large datasets.
 
 ---
+
+### HighFrequencyObserver
+Lists observers registered in `events.xml` on high-frequency events.
+
+- **Severity**: Note
+- **Rules**:
+  - `highFrequencyObserver` — Observer on an event dispatched on every request (`controller_action_predispatch`, `layout_generate_blocks_after`…), once per block rendered (`view_block_abstract_to_html_*`), or once per model or collection loaded (`model_load_after`, `core_collection_abstract_load_after`, any `*_load_before` / `*_load_after`). Disabled observers are not listed.
+- **Why it matters**: The observer runs as many times as the event fires. This is an inventory to review, not a defect in itself: check that each observer returns early when it does not apply and does no query per call.
+
+### SaveInLoop
+Detects entity saves inside loops in storefront controllers.
+
+- **Severity**: Warning
+- **Rules**:
+  - `magento.performance.save-in-loop` — `->save()` called inside a `foreach`, `for`, `while` or `do` loop, in a file under `Controller/` that is not under `Adminhtml/`.
+- **Why it matters**: Each iteration writes to the database during a customer request, and a catalog save also triggers indexers and cache invalidation. The cost grows with the customer's data (cart lines, form rows). Only the direct case is detected: a save reached through another class is not.
 
 ## Architecture & Best Practices
 
@@ -222,6 +253,14 @@ Detects modules present in codebase but disabled in `config.php`.
 - **Why it matters**: Disabled modules remain indexed by the autoloader, can be re-enabled accidentally through `setup:upgrade`, and create confusion about what code is actually active. Over time they fall out of sync with the rest of the codebase, making re-enabling them risky.
 
 ---
+
+### MissingForeignKey
+Detects `db_schema.xml` columns that look like a reference to another table but have no foreign key.
+
+- **Severity**: Note
+- **Rules**:
+  - `missingForeignKey` — Integer column named `*_id` that is neither the sole primary key column of its table nor the `column` of a `<constraint xsi:type="foreign">`. Not reported: non-integer columns, identity columns, and names that usually hold an external identifier (`increment_id`, `external_id`, `transaction_id`…).
+- **Why it matters**: Without a foreign key, deleting the referenced row leaves orphans behind, and the relation is not documented in the schema. If the column holds an identifier from another system, there is nothing to reference and the note can be ignored.
 
 ## Severity Levels
 

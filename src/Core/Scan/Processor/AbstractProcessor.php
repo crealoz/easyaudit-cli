@@ -107,7 +107,8 @@ abstract class AbstractProcessor implements ProcessorInterface
     private function mergeMessages(array $entry, array $messages): array
     {
         if (count($messages) > 1) {
-            $entry['message'] = implode("\n", $messages);
+            // Identical messages are written once; "count" still carries every detection (#41)
+            $entry['message'] = implode("\n", array_unique($messages));
             // Number of detections merged into this entry; an entry without "count" is one detection
             $entry['count'] = count($messages);
         }

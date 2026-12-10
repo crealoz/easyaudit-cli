@@ -4,6 +4,7 @@ namespace EasyAudit\Core\Scan\Processor;
 
 use EasyAudit\Core\Scan\Util\Content;
 use EasyAudit\Core\Scan\Util\Formater;
+use EasyAudit\Core\Scan\Util\Modules;
 use EasyAudit\Core\Scan\Util\Xml;
 
 class MagentoFrameworkPlugin extends AbstractProcessor
@@ -37,6 +38,9 @@ class MagentoFrameworkPlugin extends AbstractProcessor
             return ;
         }
         foreach ($files['di'] as $file) {
+            if (Modules::isMagentoBaseDi($file)) {
+                continue;
+            }
             $xml = Xml::loadFile($file);
 
             if ($xml === false) {

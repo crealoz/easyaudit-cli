@@ -691,6 +691,66 @@ PHP);
         rmdir($tempDir);
     }
 
+    /**
+     * @dataProvider defaultHandleProvider
+     */
+    public function testClassReferencedFromDefaultHandleIsFlaggedAsEveryPage(string $layoutBody, bool $expected): void
+    {
+        $tempDir = sys_get_temp_dir() . '/easyaudit_proxy_test_' . uniqid();
+        mkdir($tempDir . '/etc', 0777, true);
+
+        $phpFile = $tempDir . '/Header.php';
+        file_put_contents($phpFile, <<<'PHP'
+<?php
+namespace Vendor\EveryPage\ViewModel;
+
+use Magento\Customer\Model\Session;
+
+class Header
+{
+    public function __construct(
+        private Session $customerSession
+    ) {
+    }
+}
+PHP);
+        $diFile = $tempDir . '/etc/di.xml';
+        file_put_contents($diFile, '<?xml version="1.0"?><config></config>');
+        $layoutFile = $tempDir . '/default.xml';
+        file_put_contents(
+            $layoutFile,
+            '<?xml version="1.0"?><page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><body>'
+            . $layoutBody . '</body></page>'
+        );
+
+        $processor = new ProxyForHeavyClasses();
+        ob_start();
+        $processor->process(['php' => [$phpFile], 'di' => [$diFile], 'xml' => [$layoutFile]]);
+        $report = $processor->getReport();
+        ob_end_clean();
+        array_map('unlink', [$phpFile, $diFile, $layoutFile]);
+        rmdir($tempDir . '/etc');
+        rmdir($tempDir);
+
+        $entry = $report[0]['files'][0];
+        $this->assertSame($expected, $entry['metadata']['everyPage']);
+        $this->assertSame($expected, str_contains($entry['message'], 'every page'));
+    }
+
+    public static function defaultHandleProvider(): array
+    {
+        $viewModel = 'Vendor\EveryPage\ViewModel\Header';
+        return [
+            'ViewModel argument of a block' => [
+                '<block name="h" class="Magento\Framework\View\Element\Template"><arguments>'
+                . '<argument name="view_model" xsi:type="object">' . $viewModel . '</argument></arguments></block>',
+                true,
+            ],
+            'block class' => ['<block name="h" class="' . $viewModel . '"/>', true],
+            'not referenced' => ['<block name="h" class="Vendor\EveryPage\Block\Other"/>', false],
+        ];
+    }
+
     public function testGetReportEmptyWhenNoIssues(): void
     {
         $processor = new ProxyForHeavyClasses();

@@ -3,6 +3,7 @@
 namespace EasyAudit\Core\Scan\Processor;
 
 use EasyAudit\Core\Scan\Util\Classes;
+use EasyAudit\Exception\Scanner\NoChildrenException;
 use EasyAudit\Core\Scan\Util\Content;
 use EasyAudit\Core\Scan\Util\Formater;
 use EasyAudit\Core\Scan\Util\Modules;
@@ -87,6 +88,9 @@ class UseOfObjectManager extends AbstractProcessor
         if (empty($files['php'])) {
             return;
         }
+
+        // Needed to tell whether a constructor fallback is still used by subclasses
+        Classes::buildClassHierarchy($files['php']);
 
         foreach ($files['php'] as $file) {
             $fileContent = file_get_contents($file);
@@ -234,7 +238,11 @@ class UseOfObjectManager extends AbstractProcessor
                 $lineNumber = Content::getLineNumber($this->fileContent, $match[0]);
                 $method = $match[1];
                 $className = $match[2];
-                $this->addObjectManagerUsage($this->file, $lineNumber, $className, $method);
+                $fallback = $this->describeConstructorFallback($match[0]);
+                $message = $fallback === null
+                    ? ''
+                    : "Direct use of ObjectManager to get '$className' as a constructor fallback. " . $fallback['note'];
+                $this->addObjectManagerUsage($this->file, $lineNumber, $className, $method, 'high', $message, $fallback);
                 $usageCount++;
             }
         }
@@ -310,7 +318,8 @@ class UseOfObjectManager extends AbstractProcessor
         string $className,
         string $method,
         string $severity = 'high',
-        string $message = ''
+        string $message = '',
+        ?array $fallback = null
     ): void {
         $propertyName = Classes::derivePropertyName($className);
         if ($message === '') {
@@ -323,11 +332,108 @@ class UseOfObjectManager extends AbstractProcessor
             $message,
             $severity,
             0,
-            [
+            array_filter([
                 'injections' => [$className => ['property' => $propertyName, 'method' => $method]],
-            ]
+                'fallback' => $fallback === null ? null : array_diff_key($fallback, ['note' => true]),
+            ])
         );
         $this->foundCount++;
+    }
+
+    /**
+     * When the usage is a constructor fallback ($param ?? ObjectManager::getInstance()->get(...)),
+     * tell whether subclasses found in the scanned code still rely on it.
+     *
+     * @return array{parameter: string, subclasses: int, notPassing: int, note: string}|null
+     */
+    private function describeConstructorFallback(string $usage): ?array
+    {
+        $pattern = '/\$(\w+)\s*(?:\?\?|\?:)\s*\\\\?(?:Magento\\\\Framework\\\\App\\\\)?' . preg_quote($usage, '/') . '/';
+        if (!preg_match($pattern, $this->fileContent, $match)) {
+            return null;
+        }
+        $parameter = $match[1];
+
+        $position = null;
+        foreach (Classes::parseConstructorParameters($this->fileContent) as $index => $declaration) {
+            if (preg_match('/\$' . preg_quote($parameter, '/') . '\b/', $declaration)) {
+                $position = $index;
+                break;
+            }
+        }
+        if ($position === null) {
+            return null;
+        }
+
+        try {
+            $children = Classes::getChildren(Classes::extractClassName($this->fileContent));
+        } catch (NoChildrenException) {
+            $children = [];
+        }
+
+        // ponytail: direct subclasses and positional arguments only; follow grandchildren and named arguments if needed
+        $notPassing = 0;
+        foreach ($children as $child) {
+            $childFile = Classes::getScannedClassFile($child);
+            $childContent = $childFile === null ? false : @file_get_contents($childFile);
+            if ($childContent === false) {
+                continue;
+            }
+            $arguments = $this->countParentConstructorArguments($childContent);
+            // No constructor of its own: the parent's is used and DI passes everything
+            if ($arguments !== null && $arguments <= $position) {
+                $notPassing++;
+            }
+        }
+
+        $note = $notPassing > 0
+            ? sprintf(
+                'This fallback is live: %d of %d subclass(es) in the scanned code do not pass $%s to '
+                . 'parent::__construct(). Fix those constructors, then remove the fallback.',
+                $notPassing,
+                count($children),
+                $parameter
+            )
+            : sprintf(
+                'No subclass in the scanned code relies on this fallback (%d checked): it is dead code '
+                . 'there. Remove it, unless classes outside the scanned code extend this one.',
+                count($children)
+            );
+
+        return ['parameter' => $parameter, 'subclasses' => count($children), 'notPassing' => $notPassing, 'note' => $note];
+    }
+
+    /**
+     * Count the arguments a class passes to parent::__construct().
+     * Returns null when the class has no constructor calling its parent.
+     */
+    private function countParentConstructorArguments(string $content): ?int
+    {
+        if (!preg_match('/parent\s*::\s*__construct\s*\(/', $content, $match, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+
+        $depth = 1;
+        $count = 0;
+        $hasContent = false;
+        for ($i = $match[0][1] + strlen($match[0][0]), $length = strlen($content); $i < $length && $depth > 0; $i++) {
+            $char = $content[$i];
+            if ($char === '(' || $char === '[') {
+                $depth++;
+            } elseif ($char === ')' || $char === ']') {
+                $depth--;
+            } elseif ($char === ',' && $depth === 1) {
+                $count++;
+                $hasContent = false;
+                continue;
+            }
+            if ($depth > 0 && !ctype_space($char)) {
+                $hasContent = true;
+            }
+        }
+
+        // A trailing comma leaves an empty last argument
+        return $count + ($hasContent ? 1 : 0);
     }
 
     /**

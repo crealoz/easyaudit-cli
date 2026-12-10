@@ -36,6 +36,11 @@ class ProxyForHeavyClasses extends AbstractProcessor
      */
     private array $cronJobClasses = [];
 
+    /**
+     * Block and ViewModel classes referenced from a default.xml layout: built on every page (class name => true)
+     */
+    private array $everyPageClasses = [];
+
     public function __construct()
     {
         $this->classToProxy = new ClassToProxy();
@@ -94,6 +99,7 @@ class ProxyForHeavyClasses extends AbstractProcessor
         // First, index all di.xml files for quick lookup
         $diXmlFiles = $files['di'];
         $this->cronJobClasses = $this->collectCronJobClasses($files['xml'] ?? []);
+        $this->everyPageClasses = $this->collectDefaultHandleClasses($files['xml'] ?? []);
         // Needed to recognise controllers that extend an intermediate class of the module
         Classes::buildClassHierarchy($files['php']);
 
@@ -158,6 +164,11 @@ class ProxyForHeavyClasses extends AbstractProcessor
                     $msg = "Class '$className' injects heavy class '$paramClassName' "
                         . "(parameter $paramName) without a proxy. Consider configuring a "
                         . "proxy in di.xml to improve performance.";
+                    $everyPage = isset($this->everyPageClasses[$className]);
+                    if ($everyPage) {
+                        $msg .= " The class is referenced from the default layout handle, so it is "
+                            . "instantiated on every page: handle this one first.";
+                    }
                     $this->results[] = Formater::formatError(
                         $file,
                         $lineNumber,
@@ -169,11 +180,40 @@ class ProxyForHeavyClasses extends AbstractProcessor
                             'type' => $className,
                             'argument' => ltrim($paramName, '$'),
                             'proxy' => $paramClassName . '\Proxy',
+                            'everyPage' => $everyPage,
                         ]
                     );
                 }
             }
         }
+    }
+
+    /**
+     * Collect the block classes and object arguments (ViewModels) declared in default.xml layout files
+     */
+    private function collectDefaultHandleClasses(array $xmlFiles): array
+    {
+        $classes = [];
+        foreach ($xmlFiles as $xmlFile) {
+            if (basename($xmlFile) !== 'default.xml') {
+                continue;
+            }
+            $xml = Xml::loadFile($xmlFile);
+            if ($xml === false) {
+                continue;
+            }
+            $nodes = array_merge(
+                $xml->xpath('//block/@class') ?: [],
+                $xml->xpath('//argument[@*[local-name()="type"]="object"]') ?: []
+            );
+            foreach ($nodes as $node) {
+                $class = ltrim(trim((string)$node), '\\');
+                if ($class !== '') {
+                    $classes[$class] = true;
+                }
+            }
+        }
+        return $classes;
     }
 
     /**

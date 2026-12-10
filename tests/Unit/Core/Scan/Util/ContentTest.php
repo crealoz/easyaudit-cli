@@ -96,4 +96,12 @@ class ContentTest extends TestCase
         $this->assertStringNotContainsString('trailing', $cleaned);
         $this->assertSame(8, Content::getLineNumber($cleaned, '$c = 3'));
     }
+
+    public function testGetLineNumberFindsSearchStringSpanningLines(): void
+    {
+        $content = "first\n\$x = \$y ?: Om::getInstance()\n    ->get(X::class);\nlast";
+        $this->assertEquals(2, Content::getLineNumber($content, "Om::getInstance()\n    ->get(X::class)"));
+        $this->assertEquals(4, Content::getLineNumber($content, 'last', 3));
+        $this->assertEquals(0, Content::getLineNumber($content, 'first', 1));
+    }
 }
