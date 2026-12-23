@@ -365,4 +365,23 @@ PHTML;
 
         $this->assertGreaterThan(10, count($processors), 'Built-in default directory should still produce processors.');
     }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testGraphqlSchemasReachTheirProcessor(): void
+    {
+        mkdir($this->scanDir . '/etc');
+        mkdir($this->scanDir . '/Model/Resolver', 0777, true);
+        $fixture = __DIR__ . '/../../../fixtures/GraphQlAuthorization/Bad';
+        copy($fixture . '/etc/schema.graphqls', $this->scanDir . '/etc/schema.graphqls');
+        copy($fixture . '/Model/Resolver/DeleteOrder.php', $this->scanDir . '/Model/Resolver/DeleteOrder.php');
+
+        ob_start();
+        $result = (new Scanner())->run();
+        ob_end_clean();
+
+        $this->assertContains('graphqlMutationWithoutAuth', array_column($result['findings'], 'ruleId'));
+    }
 }

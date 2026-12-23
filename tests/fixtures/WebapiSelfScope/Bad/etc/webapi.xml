@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<routes>
+    <route url="/V1/shop/mine/orders/:customerId" method="GET">
+        <service class="Vendor\Shop\Api\OrderInterface" method="getList"/>
+        <resources><resource ref="self"/></resources>
+    </route>
+
+    <route url="/V1/shop/mine/wishes" method="POST">
+        <service class="Vendor\Shop\Api\WishInterface" method="save"/>
+        <resources><resource ref="self"/></resources>
+    </route>
+
+    <route url="/V1/shop/mine/labels" method="GET">
+        <service class="Vendor\Shop\Api\LabelInterface" method="getList"/>
+        <resources><resource ref="self"/></resources>
+    </route>
+
+    <route url="/V1/shop/mine/invoices" method="GET">
+        <service class="Vendor\Shop\Api\InvoiceInterface" method="getList"/>
+        <resources><resource ref="self"/></resources>
+        <data><parameter name="customerId">%customer_id%</parameter></data>
+    </route>
+
+</routes>

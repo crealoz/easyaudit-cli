@@ -2,13 +2,76 @@
 
 namespace EasyAudit\Core\Scan\Processor;
 
-use EasyAudit\Core\Scan\Util\Content;
-use EasyAudit\Core\Scan\Util\Formater;
-use EasyAudit\Core\Scan\Util\Xml;
+use EasyAudit\Core\Scan\Util\Webapi;
 
-class AnonymousApiExposure extends AbstractProcessor
+/**
+ * Grades the webapi.xml routes open to anonymous callers, over REST and SOAP alike.
+ */
+class AnonymousApiExposure extends AbstractSecurityProcessor
 {
-    private const JUSTIFICATION_WINDOW_LINES = 3;
+    /** Services handling customer data. "SortOrder" is not an order. */
+    public const CUSTOMER_DATA = '/(?<!Sort)(?:Customer|Order|Quote|Cart|Invoice|Address(?:es)?|Credit[mM]emo|Shipment'
+        . '|Token|User)s?(?![a-z])/';
+
+    protected const RULES = [
+        'anonymousApiWrite' => [
+            'name' => 'Anonymous Web API Route That Changes Data',
+            'shortDescription' => 'A webapi.xml route open to anonymous callers creates, changes or deletes data.',
+            'longDescription' => 'Detects webapi.xml routes with resource ref="anonymous" whose service method or HTTP '
+                . 'verb changes data.' . "\n"
+                . 'Impact: Anyone on the internet can call the route, over REST and over SOAP, without an account. '
+                . 'Unless the service checks something itself, data can be created, changed or deleted at will.' . "\n"
+                . 'Why change: The ACL resource is the only check Magento does for the service. With "anonymous", '
+                . 'the whole protection rests on code that this declaration does not show.' . "\n"
+                . 'How to fix: Reference an ACL resource, or "self" with a forced %customer_id%. If the route must '
+                . 'stay anonymous (guest checkout, login), identify the target with an unguessable value such as a '
+                . 'masked cart id, and explain it in an XML comment above the route.',
+            'score' => '9.1',
+            'precision' => 'high',
+        ],
+        'anonymousApiSensitiveRead' => [
+            'name' => 'Anonymous Web API Route That Reads Customer Data',
+            'shortDescription' => 'A webapi.xml route open to anonymous callers reads orders, carts or customer data.',
+            'longDescription' => 'Detects webapi.xml routes with resource ref="anonymous" whose service handles '
+                . 'customers, orders, carts, invoices, addresses, shipments, tokens or users.' . "\n"
+                . 'Impact: If the target is a sequential id, all the records can be read by counting.' . "\n"
+                . 'Why change: This is personal data: reading it without an account is a data breach, even when '
+                . 'nothing is changed.' . "\n"
+                . 'How to fix: Reference an ACL resource, or "self" with a forced %customer_id%. If the route must '
+                . 'stay anonymous, take an unguessable identifier (masked id, protect code), and explain it in an '
+                . 'XML comment above the route.',
+            'score' => '7.5',
+            'precision' => 'high',
+        ],
+        'anonymousApiExposure' => [
+            'name' => 'Undocumented Anonymous Web API Route',
+            'shortDescription' => 'A webapi.xml route is open to anonymous callers without a justifying XML comment.',
+            'longDescription' => 'Detects the other webapi.xml routes with resource ref="anonymous" that have no XML '
+                . 'comment within three lines above the <route> tag.' . "\n"
+                . 'Impact: The route answers without authentication. It is occasionally right (storefront catalog), '
+                . 'but easy to forget after a prototype.' . "\n"
+                . 'Why change: An undocumented anonymous endpoint cannot be told from a forgotten debugging route or '
+                . 'a copy and paste mistake.' . "\n"
+                . 'How to fix: If anonymous access is intended, say why in an XML comment directly above the route. '
+                . 'Otherwise reference the right ACL resource, or "self".',
+            'score' => '5.3',
+            'precision' => 'high',
+        ],
+        'anonymousApiDocumented' => [
+            'name' => 'Documented Anonymous Route on Sensitive Data',
+            'shortDescription' => 'An anonymous webapi.xml route changes data or reads customer data, with a comment above it.',
+            'longDescription' => 'Lists the anonymous webapi.xml routes that change data or read customer data and '
+                . 'have an XML comment within three lines above.' . "\n"
+                . 'Impact: None if the comment is right. A comment protects nothing, though: it can be outdated, or '
+                . 'belong to something else.' . "\n"
+                . 'Why change: These routes are the most exposed part of a module. They deserve to be read again at '
+                . 'each audit, not to disappear from it.' . "\n"
+                . 'How to fix: Check that the service identifies its target with an unguessable value. Nothing else '
+                . 'to do if it does.',
+            'score' => '3.1',
+            'precision' => 'medium',
+        ],
+    ];
 
     public function getIdentifier(): string
     {
@@ -22,141 +85,51 @@ class AnonymousApiExposure extends AbstractProcessor
 
     public function getName(): string
     {
-        return 'Undocumented Anonymous Web API Route';
+        return 'Anonymous Web API Routes';
     }
 
     public function getMessage(): string
     {
-        return 'Flags webapi.xml routes exposed to anonymous callers without a justifying XML comment.';
-    }
-
-    public function getLongDescription(): string
-    {
-        return 'Flags webapi.xml routes declared with resource ref="anonymous" that do not have an XML '
-            . 'comment within three lines immediately above the <route> tag.' . "\n"
-            . 'Impact: Anonymous routes are reachable without authentication. Most REST endpoints should '
-            . 'require a logged-in customer or admin. Anonymous access is occasionally correct '
-            . '(checkout-as-guest, storefront catalog, CSRF-protected token exchanges) but is rarely the '
-            . 'right default and is easy to forget when prototyping.' . "\n"
-            . 'Why change: An undocumented anonymous endpoint is indistinguishable from a forgotten '
-            . 'debugging route or a copy/paste mistake. Reviewers have no signal that the exposure is '
-            . 'intentional.' . "\n"
-            . 'How to fix: If the route genuinely needs anonymous access, add an XML comment directly '
-            . 'above it explaining why (e.g. "storefront catalog — public by design"). If anonymous '
-            . 'exposure is a mistake, change the resource reference to the correct ACL id or self.';
+        return 'Grades the webapi.xml routes open to anonymous callers by what they give access to.';
     }
 
     public function process(array $files): void
     {
-        if (empty($files['xml'])) {
+        foreach ($files['xml'] ?? [] as $file) {
+            foreach (Webapi::routes($file) as $route) {
+                if (in_array('anonymous', $route['resources'], true)) {
+                    $this->grade($file, $route);
+                }
+            }
+        }
+        $this->printResults();
+    }
+
+    private function grade(string $file, array $route): void
+    {
+        $target = $route['service'] . '::' . $route['method'];
+        $write = Webapi::isWrite($route);
+        $sensitive = $write || preg_match(self::CUSTOMER_DATA, $target) === 1;
+        if ($route['commented'] && !$sensitive) {
             return;
         }
 
-        foreach ($files['xml'] as $file) {
-            if (basename($file) !== 'webapi.xml') {
-                continue;
-            }
-            $this->processWebapiFile($file);
-        }
-
-        if (!empty($this->results)) {
-            echo "  \033[33m!\033[0m Undocumented anonymous API routes: \033[1;33m"
-                . count($this->results) . "\033[0m\n";
-        }
-    }
-
-    private function processWebapiFile(string $file): void
-    {
-        $xml = Xml::loadFile($file);
-        if ($xml === false) {
-            return;
-        }
-
-        $fileContent = file_get_contents($file);
-        $lines = explode("\n", $fileContent);
-
-        foreach ($xml->xpath('//route') as $route) {
-            if (!$this->isAnonymous($route)) {
-                continue;
-            }
-
-            $url = (string)$route['url'];
-            $method = strtoupper((string)$route['method']);
-
-            $lineNumber = $this->findRouteLine($lines, $url, $method);
-            if ($lineNumber === 0) {
-                continue;
-            }
-
-            if ($this->hasJustificationComment($lines, $lineNumber)) {
-                continue;
-            }
-
-            $this->foundCount++;
-            $this->results[] = Formater::formatError(
-                $file,
-                $lineNumber,
-                sprintf(
-                    'Route %s %s is exposed to anonymous callers without a justifying comment. '
-                    . 'Add an XML comment directly above explaining why anonymous access is intentional, '
-                    . 'or change the resource reference.',
-                    $method,
-                    $url
-                ),
-                'warning',
-                0,
-                [
-                    'httpMethod' => $method,
-                    'url' => $url,
-                ]
-            );
-        }
-    }
-
-    private function isAnonymous(\SimpleXMLElement $route): bool
-    {
-        if (!isset($route->resources)) {
-            return false;
-        }
-
-        foreach ($route->resources->resource as $resource) {
-            if ((string)$resource['ref'] === 'anonymous') {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function findRouteLine(array $lines, string $url, string $method): int
-    {
-        $needle = 'url="' . $url . '"';
-        $count = count($lines);
-        for ($i = 0; $i < $count; $i++) {
-            if (str_contains((string)$lines[$i], $needle) && stripos((string)$lines[$i], $method) !== false) {
-                return $i + 1;
-            }
-        }
-
-        for ($i = 0; $i < $count; $i++) {
-            if (str_contains((string)$lines[$i], $needle)) {
-                return $i + 1;
-            }
-        }
-
-        return 0;
-    }
-
-    private function hasJustificationComment(array $lines, int $routeLine): bool
-    {
-        $startIndex = max(0, $routeLine - 1 - self::JUSTIFICATION_WINDOW_LINES);
-        $endIndex = $routeLine - 1;
-
-        $window = array_slice($lines, $startIndex, $endIndex - $startIndex);
-        $block = implode("\n", $window);
-
-        // Any XML comment in the three-line window counts as a justification.
-        return preg_match('/<!--.+?-->/s', $block) === 1
-            || str_contains($block, '<!--');
+        $does = $write ? 'changes data' : ($sensitive ? 'reads customer data' : 'answers');
+        $ruleId = match (true) {
+            $route['commented'] => 'anonymousApiDocumented',
+            $write => 'anonymousApiWrite',
+            $sensitive => 'anonymousApiSensitiveRead',
+            default => 'anonymousApiExposure',
+        };
+        $this->addFinding(
+            $ruleId,
+            $file,
+            $route['line'],
+            sprintf('Route %s %s %s without authentication (%s). ', $route['verb'], $route['url'], $does, $target)
+            . ($route['commented']
+                ? 'A comment justifies it: check that it still holds and that the target cannot be guessed.'
+                : 'Restrict the resource, or explain in an XML comment directly above why anonymous access is intentional.'),
+            ['httpMethod' => $route['verb'], 'url' => $route['url'], 'service' => $target]
+        );
     }
 }

@@ -27,6 +27,7 @@ Constructor parsing, class hierarchy, import resolution.
 | `findClassDeclarationLine` | `(string $content, string $parentClassName): int` | Find line number of the `class ... extends ParentClass` declaration. |
 | `isFactoryClass` | `(string $fileContent): bool` | Check if the file defines a class whose name ends with `Factory`. |
 | `isCommandClass` | `(string $fileContent): bool` | Check if the file defines a Symfony Console Command subclass. |
+| `getLineage` | `(string $className, array $stopAt = []): array` | Follow the parents of a class through the files given to `buildClassHierarchy()`. Returns `files` (the class, then its scanned ancestors) and `root` (the first ancestor that was not read, or `null`). |
 | `derivePropertyName` | `(string $className): string` | Derive a camelCase property name from a FQCN (e.g., `Magento\...\ProductFactory` -> `productFactory`). |
 
 **Example** (from `SpecificClassInjection`):
@@ -189,6 +190,30 @@ foreach ($xml->preference ?? [] as $preference) {
 }
 ```
 
+## Webapi
+
+**File:** `src/Core/Scan/Util/Webapi.php`
+
+Reads the routes of `webapi.xml`, which drive both REST and SOAP.
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `routes` | `(string $file): array` | Routes of a `webapi.xml` file: `url`, `verb`, `service`, `method`, `resources`, `line`, `commented` (XML comment within three lines above), `bound` (a parameter is forced from the session). Empty for any other file. |
+| `isWrite` | `(array $route): bool` | Whether the route changes data, judging by the service method name, then by the HTTP verb. |
+| `isWriteMethod` / `isReadMethod` | `(string $method): bool` | Classify a service method by its name. |
+
+## Controllers
+
+**File:** `src/Core/Scan/Util/Controllers.php`
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `find` | `(array $phpFiles): array` | Concrete controllers: `file`, `name`, `line`, `code` (without comments), `inherited` (with the code of scanned parents), `admin`, `backend`, `complete` (`false` when a parent is outside the scan). |
+| `isReadOnly` | `(array $controller): bool` | Whether the action only displays data. |
+| `callsWrite` | `(array $controller): bool` | Whether the action calls a method that saves or deletes. |
+| `readCode` | `(string $file): string` | Code of a PHP file without its comments (`Content::removeComments()`). |
+| `lineAt` | `(string $content, int $offset): int` | Line number of an offset. |
+
 ## Formater
 
 **File:** `src/Core/Scan/Util/Formater.php`
@@ -200,7 +225,7 @@ public static function formatError(
     string $file,
     int    $startLine,
     string $message  = '',
-    string $severity = 'warning',
+    string $severity = 'medium',
     int    $endLine  = 0,
     array  $metadata = []
 ): array
@@ -214,12 +239,14 @@ Returns:
     'startLine' => 42,
     'endLine'   => 42,      // defaults to startLine if 0
     'message'   => 'Description of the issue',
-    'severity'  => 'warning',
+    'severity'  => 'medium',
     'metadata'  => [...]     // only present if non-empty
 ]
 ```
 
 The `file` path is resolved to an absolute path via `Paths::getAbsolutePath()`.
+
+`severity` is `high`, `medium` or `low`. The SARIF names `error`, `warning` and `note` are accepted and converted.
 
 **Always use `Formater::formatError()`** for all results to ensure consistent SARIF output.
 

@@ -144,7 +144,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v $PWD:/workspace ghcr.io/crealoz/ea
 
 | Code | Meaning |
 |------|---------|
-| `0` | No errors or warnings found |
+| `0` | No errors or warnings found (notes may be present) |
 | `1` | Warnings found |
 | `2` | Errors found |
 

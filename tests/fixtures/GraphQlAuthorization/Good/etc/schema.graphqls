@@ -1,0 +1,10 @@
+# type Query { disabled: String @resolver(class: "Good\\Gql\\Model\\Resolver\\Disabled") }
+type Query {
+    shopOrder(id: Int!): String @resolver(class: "Good\\Gql\\Model\\Resolver\\Order") @doc(description: "Returns an order")
+    shopPoints: String @resolver(class: "Good\\Gql\\Model\\Resolver\\Points") @doc(description: "Points of the customer") @cache(cacheable: false)
+}
+
+type Mutation {
+    shopDeleteOrder(id: Int!): String @resolver(class: "Good\\Gql\\Model\\Resolver\\DeleteOrder") @doc(description: "Deletes an order")
+    shopAddItem(cartId: String!): String @resolver(class: "Good\\Gql\\Model\\Resolver\\AddItem") @doc(description: "Delegates the check")
+}

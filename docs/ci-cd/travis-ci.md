@@ -23,7 +23,7 @@ script:
       --format=sarif
       --output=/workspace/report/easyaudit.sarif
       --exclude="vendor,generated,var,pub/static,pub/media"
-      /workspace
+      /workspace || [ $? -le 2 ]
 
 after_success:
   - cat report/easyaudit.sarif
@@ -56,7 +56,7 @@ script:
   - docker run --rm -v "$TRAVIS_BUILD_DIR:/workspace" ghcr.io/crealoz/easyaudit:latest scan
       --format=sarif
       --output=/workspace/report/easyaudit.sarif
-      /workspace/app/code
+      /workspace/app/code || [ $? -le 2 ]
 ```
 
 ### Fail on Errors
@@ -102,7 +102,7 @@ script:
       --format=sarif
       --output=/workspace/report/easyaudit.sarif
       --exclude="vendor,generated,var,pub/static,pub/media"
-      /workspace
+      /workspace || [ $? -le 2 ]
 
 deploy:
   provider: releases
@@ -132,7 +132,7 @@ script:
       --format=sarif
       --output=/workspace/report/easyaudit.sarif
       --exclude="vendor,generated,var,pub/static,pub/media,dev,setup"
-      /workspace
+      /workspace || [ $? -le 2 ]
 ```
 
 Configure cron in Travis CI settings:

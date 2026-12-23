@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<listing>
+    <dataSource name="ds"><settings><aclResource>Vendor_Shop::split</aclResource></settings></dataSource>
+</listing>

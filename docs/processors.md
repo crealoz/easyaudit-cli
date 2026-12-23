@@ -1,6 +1,6 @@
 # Available Processors
 
-EasyAudit includes **21 static analysis processors** detecting **38 rules** across Magento 2 codebases. Each processor outputs findings with appropriate severity levels (`error`, `warning`, or `note`) and provides actionable recommendations.
+EasyAudit includes **37 static analysis processors** for Magento 2 codebases. Each processor outputs findings with appropriate severity levels (`error`, `warning`, or `note`) and provides actionable recommendations.
 
 ## Summary
 
@@ -31,6 +31,15 @@ EasyAudit includes **21 static analysis processors** detecting **38 rules** acro
 | [SaveInLoop](#saveinloop) | Performance | Warning | 1 | save() inside a loop in a storefront controller |
 | [BlockViewModelRatio](#blockviewmodelratio) | Architecture | Note | 1 | High block-to-viewmodel ratio per module |
 | [UnusedModules](#unusedmodules) | Architecture | Note | 1 | Modules present but disabled in config.php |
+| [AnonymousApiExposure](#anonymousapiexposure) | Security | Critical to Low | 4 | Web API routes open to anonymous callers |
+| [WebapiSelfScope](#webapiselfscope) | Security | High/Medium | 2 | Customer routes not bound to the caller |
+| [GetWriteAntipattern](#getwriteantipattern) | Security | High | 1 | HTTP verb that does not match the service method |
+| [BrokenAcl](#brokenacl) | Security | Error | 1 | References to an ACL resource that does not exist |
+| [AdminActionAcl](#adminactionacl) | Security | High/Medium | 3 | Admin controllers every admin account can call |
+| [AdminGridAcl](#admingridacl) | Security | Medium | 1 | Admin grids every admin account can read |
+| [CsrfExposure](#csrfexposure) | Security | Medium/Low | 4 | Actions another site can trigger |
+| [UntrustedRequestInput](#untrustedrequestinput) | Security | Critical to Medium | 4 | Request values used without a check |
+| [GraphQlAuthorization](#graphqlauthorization) | Security | Critical to Medium | 4 | Resolvers that never look at the caller |
 
 ---
 
@@ -261,6 +270,102 @@ Detects `db_schema.xml` columns that look like a reference to another table but 
 - **Rules**:
   - `missingForeignKey` — Integer column named `*_id` that is neither the sole primary key column of its table nor the `column` of a `<constraint xsi:type="foreign">`. Not reported: non-integer columns, identity columns, and names that usually hold an external identifier (`increment_id`, `external_id`, `transaction_id`…).
 - **Why it matters**: Without a foreign key, deleting the referenced row leaves orphans behind, and the relation is not documented in the schema. If the column holds an identifier from another system, there is nothing to reference and the note can be ignored.
+
+---
+
+## Security
+
+These rules look at what a module exposes: REST and SOAP routes, GraphQL resolvers, controllers and ACL. They point at
+code to review, not at proven flaws: a check done in another class, such as a masked cart id or a signed link, is not
+always visible to a static analysis.
+
+### Potential severity
+
+Each rule has a score that crosses who can reach the code and what it lets them do. It answers one question: if the
+review confirms the finding, how bad is it?
+
+| Who can reach it | Changes data | Reads customer data | Anything else |
+|------------------|--------------|---------------------|---------------|
+| Anyone, without an account | Critical | High | Medium |
+| Any logged-in customer | High | High | Medium |
+| Any admin account, whatever its role | High | Medium | Low |
+| Only through a victim's click | Medium | | Low |
+
+The score is written in the SARIF report as `security-severity`, which GitHub Code Scanning uses to rank alerts
+(critical above 9.0, high from 7.0, medium from 4.0). SARIF levels have no "critical": these findings are `error`.
+Results are sorted worst first, and the console ends with a recap of the security rules in the same order.
+
+### AnonymousApiExposure
+Grades the `webapi.xml` routes with `resource ref="anonymous"`. The same declaration opens REST and SOAP.
+
+- **Rules**:
+  - `anonymousApiWrite` (critical, 9.1): the route changes data, judging by the service method name, then by the HTTP verb.
+  - `anonymousApiSensitiveRead` (high, 7.5): the service handles customers, orders, carts, invoices, addresses, shipments, tokens or users.
+  - `anonymousApiExposure` (medium, 5.3): any other anonymous route without a justifying XML comment within three lines above.
+  - `anonymousApiDocumented` (low, 3.1): a route of the first two kinds with such a comment. A comment lowers the finding, it does not hide it.
+- **How to fix**: Reference an ACL resource, or `self` with a forced `%customer_id%`. If the route must stay anonymous, identify its target with an unguessable value and explain it in a comment.
+
+### WebapiSelfScope
+Detects `webapi.xml` routes with `resource ref="self"` that force no parameter from the session.
+
+- **Rules**: `webapiSelfUnbound` (high, 8.1) when the route changes data, handles customer data or has an identifier in its URL; `webapiSelfUnboundRead` (medium, 5.0) otherwise.
+- **Why it matters**: `self` only checks that a customer is logged in. Without `<parameter name="customerId" force="true">%customer_id%</parameter>`, the customer can be taken from the request.
+- **Limits**: A service that reads the customer from `UserContextInterface` is safe and still reported.
+
+### GetWriteAntipattern
+Detects `webapi.xml` routes whose HTTP verb contradicts the service method, such as a GET that deletes.
+
+- **Rule**: `getWriteAntipattern` (high, 7.1)
+
+### BrokenAcl
+Detects ACL resources used by `adminhtml/menu.xml`, `webapi.xml` and `ADMIN_RESOURCE` constants that no `acl.xml` defines.
+
+- **Severity**: Error. No security score: Magento only lets in the roles that have every permission, so nothing is exposed.
+- **Limits**: A resource is only checked when its module is part of the scan. Magento core resources are not reported when `vendor` is excluded.
+
+### AdminActionAcl
+Detects admin controllers whose access does not depend on the role.
+
+- **Rules**:
+  - `adminActionAlwaysAllowed` (high, 7.5): `_isAllowed()` always returns `true`.
+  - `adminActionDefaultAcl` (high, 7.2): neither `ADMIN_RESOURCE` nor `_isAllowed()`, or `ADMIN_RESOURCE` set to `Magento_Backend::admin`, which every admin account has.
+  - `adminActionDefaultAclRead` (medium, 5.0): the same on an action that only displays data.
+- **Limits**: A controller whose parent class is outside the scan is not reported, since the parent may hold the ACL.
+
+### AdminGridAcl
+Detects admin UI component listings with a data provider and no `<aclResource>`.
+
+- **Rule**: `adminGridWithoutAcl` (medium, 5.4)
+- **Why it matters**: Grid rows are served by the shared `mui/index/render` action, not by the controller of the page. Without `aclResource`, any admin account can read them.
+
+### CsrfExposure
+Detects actions another site can trigger in the browser of a logged-in user. Magento checks the form key of POST requests only.
+
+- **Rules**:
+  - `csrfValidationDisabled` (medium, 6.5): `validateForCsrf()` always returns `true` and the class shows no signature or token check.
+  - `csrfStateChangeOverGet` (medium, 5.4): a storefront action saves or deletes data and accepts GET.
+  - `csrfPublicAdminAction` (medium, 5.4): an admin action that can change data is listed in `$_publicActions`, so its secret key is not checked.
+  - `csrfAdminStateChangeOverGet` (low, 3.1): an admin action saves or deletes data and accepts GET. The secret key protects it by default.
+
+### UntrustedRequestInput
+Follows request parameters to dangerous calls in controllers.
+
+- **Rules**:
+  - `requestDangerousSink` (critical, 9.3): `unserialize()`, `eval()`, `include`, a file function, `curl_init()` or a system command, in a storefront controller.
+  - `requestDangerousSinkAdmin` (high, 7.2): the same in an admin controller.
+  - `requestIdorCandidate` (high, 7.5): an order, address, customer, cart, invoice or shipment loaded by a request id, never compared with the session.
+  - `requestOpenRedirect` (medium, 5.4): a redirect to a URL taken from the request.
+- **Limits**: A value is followed when used in place or through one variable of the same file, not across methods or services.
+
+### GraphQlAuthorization
+Detects resolvers declared in `schema.graphqls` that neither read the user from the context nor pass the context on.
+
+- **Rules**:
+  - `graphqlMutationWithoutAuth` (critical, 9.1): the mutation saves, deletes or loads customer entities.
+  - `graphqlSensitiveQueryWithoutAuth` (high, 7.5): the query loads customer entities from its arguments.
+  - `graphqlCachedCustomerData` (high, 7.5): the query is cached with `cacheIdentity` but depends on the customer. The cache key holds the customer group, not the customer.
+  - `graphqlMutationUnverified` (medium, 5.3): any other mutation open to guests.
+- **Limits**: Only the fields of `Query` and `Mutation` are checked. Resolvers outside the scan are ignored.
 
 ## Severity Levels
 

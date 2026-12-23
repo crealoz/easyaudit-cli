@@ -7,7 +7,7 @@ EasyAudit CLI runs entirely offline. It never communicates with external servers
 When you run `easyaudit scan`, **all analysis happens on your machine**. No source code, file paths, scan results, or any other data leaves your environment. The tool:
 
 - Reads files from disk
-- Runs all 20 processors locally
+- Runs all processors locally
 - Writes the SARIF report to your local filesystem
 
 There is **zero network activity** during a scan, and `scan` is the only command. You can verify this by running the tool with network access disabled.

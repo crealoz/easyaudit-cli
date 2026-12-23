@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<routes>
+    <route url="/V1/shop/orders/:id" method="DELETE">
+        <service class="Vendor\Shop\Api\OrderRepositoryInterface" method="deleteById"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <route url="/V1/shop/wipe" method="GET">
+        <service class="Vendor\Shop\Api\CacheInterface" method="deleteAll"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <route url="/V1/shop/orders/:id" method="GET">
+        <service class="Vendor\Shop\Api\OrderRepositoryInterface" method="getById"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <route url="/V1/shop/labels" method="GET">
+        <service class="Vendor\Shop\Api\LabelInterface" method="getList"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <route url="/V1/shop/labels/search" method="POST">
+        <service class="Vendor\Shop\Api\LabelInterface" method="search"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <!-- guest checkout -->
+    <route url="/V1/shop/customers/:id" method="DELETE">
+        <service class="Vendor\Shop\Api\CustomerInterface" method="delete"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <!-- storefront labels, public by design -->
+    <route url="/V1/shop/labels/public" method="GET">
+        <service class="Vendor\Shop\Api\LabelInterface" method="getPublic"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+    <route url="/V1/shop/sort" method="GET">
+        <service class="Vendor\Shop\Api\SortOrderInterface" method="getList"/>
+        <resources><resource ref="anonymous"/></resources>
+    </route>
+
+</routes>

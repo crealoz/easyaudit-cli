@@ -25,7 +25,7 @@ pipeline {
                         --format=sarif \
                         --output=report/easyaudit.sarif \
                         --exclude="vendor,generated,var,pub/static,pub/media" \
-                        "$WORKSPACE"
+                        "$WORKSPACE" || [ $? -le 2 ]
                 '''
             }
         }
@@ -65,7 +65,7 @@ pipeline {
                     easyaudit scan \
                         --format=sarif \
                         --output=report/easyaudit.sarif \
-                        "$WORKSPACE/app/code"
+                        "$WORKSPACE/app/code" || [ $? -le 2 ]
                 '''
             }
         }
@@ -143,7 +143,7 @@ pipeline {
                         --format=sarif \
                         --output=report/easyaudit.sarif \
                         --exclude="vendor,generated,var,pub/static,pub/media,dev,setup" \
-                        "$WORKSPACE"
+                        "$WORKSPACE" || [ $? -le 2 ]
                 '''
             }
         }

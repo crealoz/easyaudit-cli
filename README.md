@@ -10,7 +10,7 @@ Static analysis tool for Magento 2 codebases. Detects anti-patterns, security ri
 
 ## Features
 
-- **21 processors** detecting **40 anti-patterns** across DI, code quality, templates, performance, and architecture
+- **37 processors** covering DI, code quality, templates, performance, architecture, and the security of web APIs, ACL, controllers and GraphQL
 - **Zero dependencies** - standalone PHAR (~455KB)
 - **CI/CD ready** - SARIF output for GitHub Code Scanning
 - **Docker image** available
@@ -92,7 +92,7 @@ jobs:
 
 - [Security & Privacy](docs/security.md) - What data stays local
 - [CLI Usage](docs/cli-usage.md) - Commands, options, examples
-- [Available Processors](docs/processors.md) - All 21 processors (40 rules)
+- [Available Processors](docs/processors.md) - All processors and their rules
 - [CI/CD Integration](docs/ci-cd.md) - GitHub, GitLab, Bitbucket, Azure, CircleCI, Jenkins, Travis
 - Developer Guide: [Writing Processors](docs/developer-guide/processors.md) | [Utilities Reference](docs/developer-guide/utilities.md) | [Extension Points](docs/developer-guide/extension-points.md)
 

@@ -1,0 +1,11 @@
+type Query {
+    shopOrder(id: Int! @doc(description: "The order id (entity_id)")): String @resolver(class: "Bad\\Gql\\Model\\Resolver\\Order") @doc(description: "Returns an order. { # not a comment }")
+    shopPoints: String @resolver(class: "Bad\\Gql\\Model\\Resolver\\Points") @doc(description: "Points of the customer") @cache(cacheIdentity: "Bad\\Gql\\Model\\Identity")
+    shopLabels(ids: [Int]): String @resolver(class: "Bad\\Gql\\Model\\Resolver\\Labels") @doc(description: "Public labels")
+}
+
+type Mutation {
+    shopDeleteOrder(id: Int!): String @resolver(class: "Bad\\Gql\\Model\\Resolver\\DeleteOrder") @doc(description: "Deletes an order")
+    shopPing(name: String): String @resolver(class: "Bad\\Gql\\Model\\Resolver\\Ping") @doc(description: "Pings the ERP")
+    shopVendorField(id: Int): String @resolver(class: "Bad\\Gql\\Model\\Resolver\\NotScanned") @doc(description: "Resolver outside the scan")
+}

@@ -46,7 +46,7 @@ jobs:
             --format=sarif \
             --output=report/easyaudit.sarif \
             --exclude="vendor,generated,var,pub/static,pub/media" \
-            "$GITHUB_WORKSPACE"
+            "$GITHUB_WORKSPACE" || [ $? -le 2 ]
 
       - name: Upload SARIF to GitHub Security
         uses: github/codeql-action/upload-sarif@v4
@@ -88,7 +88,7 @@ jobs:
           easyaudit scan \
             --format=sarif \
             --output=report/easyaudit.sarif \
-            "$GITHUB_WORKSPACE/app/code"
+            "$GITHUB_WORKSPACE/app/code" || [ $? -le 2 ]
 
       - uses: github/codeql-action/upload-sarif@v4
         with:
@@ -125,7 +125,7 @@ jobs:
             --format=sarif \
             --output=report/easyaudit.sarif \
             --exclude="vendor,generated,var,pub/static,pub/media,dev,setup" \
-            "$GITHUB_WORKSPACE"
+            "$GITHUB_WORKSPACE" || [ $? -le 2 ]
 
       - uses: github/codeql-action/upload-sarif@v4
         with:
@@ -210,7 +210,7 @@ jobs:
           easyaudit scan \
             --format=sarif \
             --output=report/easyaudit.sarif \
-            "$GITHUB_WORKSPACE"
+            "$GITHUB_WORKSPACE" || [ $? -le 2 ]
 
       - name: Upload SARIF report
         uses: actions/upload-artifact@v4

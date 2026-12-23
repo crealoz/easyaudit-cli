@@ -52,4 +52,12 @@ class SeverityTest extends TestCase
         $this->assertEquals('medium', Severity::MEDIUM->value);
         $this->assertEquals('low', Severity::LOW->value);
     }
+
+    public function testSecurityLabelFollowsGithubRanges(): void
+    {
+        $expected = ['9.1' => 'critical', '9.0' => 'high', '7.0' => 'high', '6.9' => 'medium', '4.0' => 'medium', '3.9' => 'low'];
+        foreach ($expected as $score => $label) {
+            $this->assertSame($label, Severity::securityLabel((string)$score), (string)$score);
+        }
+    }
 }

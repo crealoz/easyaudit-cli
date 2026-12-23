@@ -56,7 +56,7 @@ class AnonymousApiExposureTest extends TestCase
         $this->assertNotEmpty($report[0]['files']);
     }
 
-    public function testProcessIgnoresGoodFixture(): void
+    public function testDocumentedWriteIsOnlyLowered(): void
     {
         $file = __DIR__ . '/../../../../fixtures/AnonymousApiExposure/Good/etc/webapi.xml';
 
@@ -65,8 +65,10 @@ class AnonymousApiExposureTest extends TestCase
         $report = $this->processor->getReport();
         ob_end_clean();
 
-        $this->assertEquals(0, $this->processor->getFoundCount());
-        $this->assertEmpty($report[0]['files']);
+        // A comment justifies the anonymous catalog read. The guest cart creation is a write: it stays listed, as low.
+        $this->assertSame(['anonymousApiDocumented'], array_column($report, 'ruleId'));
+        $this->assertSame(['low'], array_column($report[0]['files'], 'severity'));
+        $this->assertSame('/V1/guest-checkout/cart', $report[0]['files'][0]['metadata']['url']);
     }
 
     public function testCommentFurtherAwayThanWindowDoesNotCount(): void

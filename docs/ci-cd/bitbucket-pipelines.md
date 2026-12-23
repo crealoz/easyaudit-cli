@@ -21,7 +21,7 @@ pipelines:
               --format=sarif
               --output=report/easyaudit.sarif
               --exclude="vendor,generated,var,pub/static,pub/media"
-              "$BITBUCKET_CLONE_DIR"
+              "$BITBUCKET_CLONE_DIR" || [ $? -le 2 ]
         artifacts:
           - report/easyaudit.sarif
 ```
@@ -45,7 +45,7 @@ pipelines:
             - easyaudit scan
                 --format=sarif
                 --output=report/easyaudit.sarif
-                "$BITBUCKET_CLONE_DIR/app/code"
+                "$BITBUCKET_CLONE_DIR/app/code" || [ $? -le 2 ]
           artifacts:
             - report/easyaudit.sarif
 ```
@@ -92,7 +92,7 @@ pipelines:
                 --format=sarif
                 --output=report/easyaudit.sarif
                 --exclude="vendor,generated,var,pub/static,pub/media,dev,setup"
-                "$BITBUCKET_CLONE_DIR"
+                "$BITBUCKET_CLONE_DIR" || [ $? -le 2 ]
           artifacts:
             - report/easyaudit.sarif
     develop:
@@ -103,7 +103,7 @@ pipelines:
             - easyaudit scan
                 --format=sarif
                 --output=report/easyaudit.sarif
-                "$BITBUCKET_CLONE_DIR/app/code"
+                "$BITBUCKET_CLONE_DIR/app/code" || [ $? -le 2 ]
           artifacts:
             - report/easyaudit.sarif
 ```

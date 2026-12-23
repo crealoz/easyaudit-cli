@@ -6,6 +6,11 @@ use EasyAudit\Service\Paths;
 
 class Formater
 {
+    /**
+     * SARIF level names some processors use, mapped to the internal levels every reporter understands.
+     */
+    private const SEVERITY_ALIASES = ['error' => 'high', 'warning' => 'medium', 'note' => 'low'];
+
     public static function formatError(
         string $file,
         int $startLine,
@@ -19,7 +24,7 @@ class Formater
             'startLine' => $startLine,
             'endLine' => $endLine === 0 ? $startLine : $endLine,
             'message' => $message,
-            'severity' => $severity,
+            'severity' => self::SEVERITY_ALIASES[$severity] ?? $severity,
         ];
 
         if (!empty($metadata)) {

@@ -21,7 +21,7 @@ easyaudit:
         --format=sarif
         --output=report/easyaudit.sarif
         --exclude="vendor,generated,var,pub/static,pub/media"
-        "$CI_PROJECT_DIR"
+        "$CI_PROJECT_DIR" || [ $? -le 2 ]
   artifacts:
     paths:
       - report/easyaudit.sarif
@@ -50,7 +50,7 @@ easyaudit:
     - easyaudit scan
         --format=sarif
         --output=report/easyaudit.sarif
-        "$CI_PROJECT_DIR/app/code"
+        "$CI_PROJECT_DIR/app/code" || [ $? -le 2 ]
   artifacts:
     paths:
       - report/easyaudit.sarif

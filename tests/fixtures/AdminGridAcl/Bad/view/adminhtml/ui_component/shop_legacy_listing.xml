@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<listing>
+    <dataSource name="ds">
+        <argument name="dataProvider" xsi:type="configurableObject" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+            <argument name="class" xsi:type="string">Vendor\Shop\Ui\DataProvider</argument>
+        </argument>
+    </dataSource>
+</listing>

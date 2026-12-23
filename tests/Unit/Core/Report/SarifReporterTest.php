@@ -418,4 +418,36 @@ class SarifReporterTest extends TestCase
         // JSON_UNESCAPED_SLASHES means forward slashes are not escaped
         $this->assertStringNotContainsString('\\/', $result);
     }
+
+    public function testSecurityRulesCarryTheirScore(): void
+    {
+        $decoded = json_decode($this->reporter->generate([
+            ['ruleId' => 'sec', 'securitySeverity' => '9.1', 'precision' => 'high', 'files' => [['file' => '/a', 'startLine' => 1]]],
+            ['ruleId' => 'plain', 'files' => [['file' => '/a', 'startLine' => 1]]],
+        ]), true);
+
+        [$security, $plain] = $decoded['runs'][0]['tool']['driver']['rules'];
+        $this->assertSame(
+            ['tags' => ['security'], 'security-severity' => '9.1', 'precision' => 'high'],
+            $security['properties'] ?? null
+        );
+        $this->assertArrayNotHasKey('properties', $plain);
+    }
+
+    public function testResultsAreSortedWorstFirst(): void
+    {
+        $file = fn(string $severity): array => ['file' => '/a.php', 'startLine' => 1, 'severity' => $severity];
+        $decoded = json_decode($this->reporter->generate([
+            ['ruleId' => 'note', 'files' => [$file('low')]],
+            ['ruleId' => 'mixed', 'files' => [$file('medium'), $file('high')]],
+            ['ruleId' => 'secMedium', 'securitySeverity' => '5.4', 'files' => [$file('medium')]],
+            ['ruleId' => 'secHigh', 'securitySeverity' => '7.5', 'files' => [$file('high')]],
+            ['ruleId' => 'secCritical', 'securitySeverity' => '9.1', 'files' => [$file('high')]],
+        ]), true);
+
+        $this->assertSame(
+            ['secCritical', 'secHigh', 'mixed', 'secMedium', 'mixed', 'note'],
+            array_column($decoded['runs'][0]['results'], 'ruleId')
+        );
+    }
 }

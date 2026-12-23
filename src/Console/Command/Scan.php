@@ -6,6 +6,7 @@ use EasyAudit\Console\CommandInterface;
 use EasyAudit\Console\Util\Args;
 use EasyAudit\Core\Scan\ExternalToolMapping;
 use EasyAudit\Core\Scan\Scanner;
+use EasyAudit\Core\Scan\Severity;
 use EasyAudit\Service\CliWriter;
 use EasyAudit\Service\Config;
 use EasyAudit\Service\ProjectIdentifier;
@@ -126,10 +127,31 @@ HELP;
             }
         }
 
+        $this->recapSecurityFindings($findings);
+
         CliWriter::cta("💜 Like it? Fund it!", "https://github.com/sponsors/crealoz");
 
-        $errors   = (int)($findings['summary']['high']   ?? 0);
-        $warnings = (int)($findings['summary']['medium'] ?? 0);
-        return $errors ? 2 : ($warnings ? 1 : 0);
+        $severities = array_column(array_merge([], ...array_column($findings, 'files')), 'severity');
+        return in_array('high', $severities, true) ? 2 : (in_array('medium', $severities, true) ? 1 : 0);
+    }
+
+    /**
+     * List the security rules that matched, worst potential severity first.
+     */
+    private function recapSecurityFindings(array $findings): void
+    {
+        $rules = array_filter($findings, static fn(mixed $finding): bool => isset($finding['securitySeverity']));
+        if ($rules === []) {
+            return;
+        }
+        usort($rules, static fn(array $a, array $b): int => (float)$b['securitySeverity'] <=> (float)$a['securitySeverity']);
+
+        CliWriter::section('Security findings by potential severity (to be reviewed, not proven flaws):');
+        foreach ($rules as $rule) {
+            // An entry merging several detections carries their number in "count"
+            $count = array_sum(array_map(static fn(array $file): int => $file['count'] ?? 1, $rule['files']));
+            // Aligned columns: severity label, number of detections, rule name
+            CliWriter::line(sprintf('  %-8s %4d  %s', Severity::securityLabel($rule['securitySeverity']), $count, $rule['name']));
+        }
     }
 }

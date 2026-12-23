@@ -35,7 +35,7 @@ steps:
         --format=sarif \
         --output=$(Build.ArtifactStagingDirectory)/report/easyaudit.sarif \
         --exclude="vendor,generated,var,pub/static,pub/media" \
-        "$(Build.SourcesDirectory)"
+        "$(Build.SourcesDirectory)" || [ $? -le 2 ]
     displayName: 'Run EasyAudit'
 
   - publish: $(Build.ArtifactStagingDirectory)/report
@@ -72,7 +72,7 @@ steps:
       easyaudit scan \
         --format=sarif \
         --output=$(Build.ArtifactStagingDirectory)/report/easyaudit.sarif \
-        "$(Build.SourcesDirectory)/app/code"
+        "$(Build.SourcesDirectory)/app/code" || [ $? -le 2 ]
     displayName: 'Run EasyAudit'
 
   - publish: $(Build.ArtifactStagingDirectory)/report
@@ -141,7 +141,7 @@ steps:
         --format=sarif \
         --output=$(Build.ArtifactStagingDirectory)/report/easyaudit.sarif \
         --exclude="vendor,generated,var,pub/static,pub/media,dev,setup" \
-        "$(Build.SourcesDirectory)"
+        "$(Build.SourcesDirectory)" || [ $? -le 2 ]
     displayName: 'Full EasyAudit Scan'
 
   - publish: $(Build.ArtifactStagingDirectory)/report

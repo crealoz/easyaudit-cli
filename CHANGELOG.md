@@ -7,8 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Security audit of what a module exposes: REST, SOAP, GraphQL, ACL and controllers, ranked by potential severity.
+
+**Check your pipelines before upgrading: the exit code now works.** `scan` always returned 0, whatever it found. It now returns 1 on warnings and 2 on errors, as documented. A pipeline that was green can turn red. To publish the report without blocking, end the command with `|| [ $? -le 2 ]`; the CI examples have been updated.
+
+### Added
+
+- **Potential severity**: security rules carry a `security-severity` score in the SARIF report, which GitHub Code Scanning uses to rank alerts from critical to low. SARIF results are sorted worst first, and the console ends with a recap of the security rules.
+- **WebapiSelfScope** (new processor, rules `webapiSelfUnbound`, `webapiSelfUnboundRead`): `self` routes that force no parameter from the session.
+- **AdminActionAcl** (new processor, rules `adminActionAlwaysAllowed`, `adminActionDefaultAcl`, `adminActionDefaultAclRead`): admin controllers every admin account can call.
+- **AdminGridAcl** (new processor, rule `adminGridWithoutAcl`): admin listings without `aclResource`.
+- **CsrfExposure** (new processor, rules `csrfValidationDisabled`, `csrfStateChangeOverGet`, `csrfPublicAdminAction`, `csrfAdminStateChangeOverGet`).
+- **UntrustedRequestInput** (new processor, rules `requestDangerousSink`, `requestDangerousSinkAdmin`, `requestIdorCandidate`, `requestOpenRedirect`).
+- **GraphQlAuthorization** (new processor, rules `graphqlMutationWithoutAuth`, `graphqlSensitiveQueryWithoutAuth`, `graphqlCachedCustomerData`, `graphqlMutationUnverified`). `.graphqls` files are now scanned.
+
+### Changed
+
+- **AnonymousApiExposure**: routes are graded. New rules `anonymousApiWrite` (critical) and `anonymousApiSensitiveRead` (high); `anonymousApiExposure` keeps the other undocumented routes. A comment above a route that changes data or reads customer data no longer hides it: it is reported as low by `anonymousApiDocumented`.
+- **BrokenAcl**: also checks the resources of `webapi.xml` and the `ADMIN_RESOURCE` constant of controllers.
+
 ### Fixed
 
+- **Exit code**: computed from the findings (see above).
+- **Severity**: `brokenAcl`, `getWriteAntipattern`, `cronIntegrity` and `indexerCircular` findings were declared as errors but written as warnings in the report.
+- **BrokenAcl**: resources of modules outside the scan, such as Magento core when `vendor` is excluded, are no longer reported as undefined.
 - **Optional dependencies**: constructor parameters with a default value (`?Foo $foo = null`) overwrote each other, so only the last one was analysed, under the name `null`. All of them are now checked, by every rule about constructor injection. Expect new findings, and the end of a few absurd ones.
 - **Constructor parsing**: a parenthesis, a comma or `//` inside a default value, an attribute or a comment no longer cuts the parameter list.
 - **Comment removal**: `//`, `#` or `/*` inside a string was taken for a comment and hid the code after it. This applies to every rule that ignores comments.

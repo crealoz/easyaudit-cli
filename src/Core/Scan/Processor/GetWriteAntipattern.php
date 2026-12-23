@@ -4,13 +4,11 @@ namespace EasyAudit\Core\Scan\Processor;
 
 use EasyAudit\Core\Scan\Util\Content;
 use EasyAudit\Core\Scan\Util\Formater;
+use EasyAudit\Core\Scan\Util\Webapi;
 use EasyAudit\Core\Scan\Util\Xml;
 
 class GetWriteAntipattern extends AbstractProcessor
 {
-    private const WRITE_METHOD_PREFIXES = 'save|update|delete|create|remove|set|put|post';
-    private const READ_METHOD_PREFIXES = 'get|load|fetch|find|list|search|read';
-
     public function getIdentifier(): string
     {
         return 'getWriteAntipattern';
@@ -45,6 +43,15 @@ class GetWriteAntipattern extends AbstractProcessor
             . 'How to fix: Align the HTTP method with the operation. Use POST/PUT/DELETE for writes, GET '
             . 'for reads. If the service method name is misleading, rename it; otherwise correct the '
             . 'webapi.xml route.';
+    }
+
+    public function getReport(): array
+    {
+        // Ranked with the security rules: a GET that writes can be triggered from another site
+        return array_map(
+            static fn(array $rule): array => $rule + ['securitySeverity' => '7.1', 'precision' => 'high'],
+            parent::getReport()
+        );
     }
 
     public function process(array $files): void
@@ -124,7 +131,7 @@ class GetWriteAntipattern extends AbstractProcessor
 
     private function classifyViolation(string $httpMethod, string $serviceMethod): ?string
     {
-        if ($httpMethod === 'GET' && $this->methodIsWrite($serviceMethod)) {
+        if ($httpMethod === 'GET' && Webapi::isWriteMethod($serviceMethod)) {
             return sprintf(
                 'GET route mapped to write-style service method "%s". GET must be safe and idempotent; '
                 . 'use POST, PUT, or DELETE for mutations.',
@@ -132,7 +139,7 @@ class GetWriteAntipattern extends AbstractProcessor
             );
         }
 
-        if (($httpMethod === 'DELETE' || $httpMethod === 'PUT') && $this->methodIsRead($serviceMethod)) {
+        if (($httpMethod === 'DELETE' || $httpMethod === 'PUT') && Webapi::isReadMethod($serviceMethod)) {
             return sprintf(
                 '%s route mapped to read-style service method "%s". Mutating verbs should not target '
                 . 'read operations.',
@@ -142,17 +149,5 @@ class GetWriteAntipattern extends AbstractProcessor
         }
 
         return null;
-    }
-
-    private function methodIsWrite(string $method): bool
-    {
-        return preg_match('/^(' . self::WRITE_METHOD_PREFIXES . ')[A-Z_]/i', $method) === 1
-            || in_array(strtolower($method), ['save', 'update', 'delete', 'create', 'remove'], true);
-    }
-
-    private function methodIsRead(string $method): bool
-    {
-        return preg_match('/^(' . self::READ_METHOD_PREFIXES . ')[A-Z_]/i', $method) === 1
-            || in_array(strtolower($method), ['get', 'load', 'fetch', 'find', 'list', 'search', 'read'], true);
     }
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<routes>
+    <route url="/V1/shop/mine/orders" method="GET">
+        <service class="Vendor\Shop\Api\OrderInterface" method="getList"/>
+        <resources><resource ref="self"/></resources>
+        <data><parameter name="customerId" force="true">%customer_id%</parameter></data>
+    </route>
+
+    <route url="/V1/shop/mine/orders/:orderId" method="DELETE">
+        <service class="Vendor\Shop\Api\OrderInterface" method="delete"/>
+        <resources><resource ref="self"/></resources>
+        <data><parameter name="customerId" force="true">%customer_id%</parameter></data>
+    </route>
+
+    <route url="/V1/shop/orders/:customerId" method="GET">
+        <service class="Vendor\Shop\Api\OrderInterface" method="getList"/>
+        <resources><resource ref="Vendor_Shop::orders"/></resources>
+    </route>
+
+</routes>

@@ -32,6 +32,19 @@ enum Severity: string
         };
     }
 
+    /**
+     * Label of a SARIF "security-severity" score, on the ranges GitHub Code Scanning uses.
+     */
+    public static function securityLabel(string $score): string
+    {
+        return match (true) {
+            (float)$score > 9.0 => 'critical',
+            (float)$score >= 7.0 => 'high',
+            (float)$score >= 4.0 => 'medium',
+            default => 'low',
+        };
+    }
+
     public static function default(): self
     {
         return self::MEDIUM;

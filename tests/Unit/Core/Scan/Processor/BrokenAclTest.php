@@ -82,6 +82,36 @@ class BrokenAclTest extends TestCase
         $this->assertEmpty($report[0]['files']);
     }
 
+    public function testReferencesFromEveryEntryPointAreChecked(): void
+    {
+        $base = __DIR__ . '/../../../../fixtures/BrokenAcl/Refs';
+        ob_start();
+        $this->processor->process([
+            'xml' => [
+                $base . '/etc/module.xml',
+                $base . '/etc/acl.xml',
+                $base . '/etc/adminhtml/menu.xml',
+                $base . '/etc/webapi.xml',
+            ],
+            'php' => [$base . '/Controller/Adminhtml/Item/Index.php'],
+        ]);
+        ob_end_clean();
+
+        // Magento_Catalog, Magento_Sales and Magento_Customer are not scanned: their acl.xml is unknown
+        $found = [];
+        foreach ($this->processor->getReport()[0]['files'] as $entry) {
+            $line = file($entry['file'])[$entry['startLine'] - 1];
+            $found[basename($entry['file'])] = [$entry['metadata']['resource'], str_contains($line, $entry['metadata']['resource'])];
+        }
+        ksort($found);
+        $this->assertSame([
+            'Index.php' => ['Vendor_Refs::item', true],
+            'menu.xml' => ['Vendor_Refs::itms', true],
+            'webapi.xml' => ['Vendor_Refs::missing', true],
+        ], $found);
+        $this->assertSame(3, $this->processor->getFoundCount());
+    }
+
     public function testFrontendMenuIsIgnored(): void
     {
         $tempDir = sys_get_temp_dir() . '/easyaudit_bracl_' . uniqid();

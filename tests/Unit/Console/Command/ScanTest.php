@@ -116,9 +116,9 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => array_merge(['No files found to scan.'], [['ruleId' => 'r', 'name' => 'R', 'files' => [
+                    ['file' => '/a.php', 'startLine' => 1, 'endLine' => 1, 'severity' => 'low'],
+                ]]]),
             'toolSuggestions' => [],
         ]);
 
@@ -141,9 +141,11 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 3, 'medium' => 1],
-            ],
+            'findings' => [['ruleId' => 'r', 'name' => 'R', 'files' => [
+                    ['file' => '/a.php', 'startLine' => 1, 'endLine' => 1, 'severity' => 'low'],
+                    ['file' => '/a.php', 'startLine' => 2, 'endLine' => 2, 'severity' => 'high'],
+                    ['file' => '/a.php', 'startLine' => 3, 'endLine' => 3, 'severity' => 'medium'],
+                ]]],
             'toolSuggestions' => [],
         ]);
 
@@ -165,9 +167,10 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 5],
-            ],
+            'findings' => [['ruleId' => 'r', 'name' => 'R', 'files' => [
+                    ['file' => '/a.php', 'startLine' => 1, 'endLine' => 1, 'severity' => 'low'],
+                    ['file' => '/a.php', 'startLine' => 2, 'endLine' => 2, 'severity' => 'medium'],
+                ]]],
             'toolSuggestions' => [],
         ]);
 
@@ -189,9 +192,7 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => [],
             'toolSuggestions' => [],
         ]);
 
@@ -218,9 +219,7 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => [],
             'toolSuggestions' => [],
         ]);
 
@@ -243,9 +242,7 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => [],
             'toolSuggestions' => [],
         ]);
 
@@ -267,9 +264,7 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => [],
             'toolSuggestions' => [
                 'magento.code.useless-object-manager-import' => 5,
             ],
@@ -295,9 +290,7 @@ class ScanTest extends TestCase
     {
         $scanner = $this->createMock(Scanner::class);
         $scanner->method('run')->willReturn([
-            'findings' => [
-                'summary' => ['high' => 0, 'medium' => 0],
-            ],
+            'findings' => [],
             'toolSuggestions' => [],
         ]);
 
@@ -323,6 +316,31 @@ class ScanTest extends TestCase
         $data = json_decode($content, true);
         $this->assertArrayHasKey('metadata', $data);
         $this->assertStringContainsString('my-project', $data['metadata']['project_id']);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testRunRecapsSecurityFindingsWorstFirst(): void
+    {
+        $file = ['file' => '/a.php', 'startLine' => 1, 'endLine' => 1, 'severity' => 'medium'];
+        $scanner = $this->createMock(Scanner::class);
+        $scanner->method('run')->willReturn([
+            'findings' => [
+                ['ruleId' => 'q', 'name' => 'Not a security rule', 'files' => [$file]],
+                ['ruleId' => 'm', 'name' => 'Medium rule', 'securitySeverity' => '5.4', 'files' => [$file, $file]],
+                ['ruleId' => 'c', 'name' => 'Critical rule', 'securitySeverity' => '9.1', 'files' => [$file + ['count' => 3]]],
+            ],
+            'toolSuggestions' => [],
+        ]);
+
+        ob_start();
+        (new Scan($scanner))->run(['--output=' . $this->tmpDir . '/r.sarif', $this->tmpDir]);
+        $output = (string)ob_get_clean();
+
+        $this->assertMatchesRegularExpression('/critical\s+3\s+Critical rule.*medium\s+2\s+Medium rule/s', $output);
+        $this->assertStringNotContainsString('Not a security rule', $output);
     }
 }
 

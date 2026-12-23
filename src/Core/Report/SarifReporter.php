@@ -4,6 +4,8 @@ namespace EasyAudit\Core\Report;
 
 class SarifReporter implements ReporterInterface
 {
+    private const LEVEL_ORDER = ['note' => 0, 'warning' => 1, 'error' => 2];
+
     public function generate(array $findings): string
     {
         $results = [];
@@ -16,13 +18,23 @@ class SarifReporter implements ReporterInterface
             if (empty($finding['files']) || !is_array($finding['files'])) {
                 continue;
             }
-            $rules[] = [
+            $rule = [
                 'id' => $finding['ruleId'] ?? 'EASYAUDIT',
                 'name' => $finding['name'] ?? 'EasyAudit Finding',
                 'shortDescription' => ['text' => $finding['shortDescription'] ?? ''],
                 'fullDescription' => ['text' => $finding['longDescription'] ?? ''],
                 'help' => ['text' => $finding['longDescription'] ?? ''],
             ];
+            $score = $finding['securitySeverity'] ?? null;
+            if ($score !== null) {
+                // GitHub ranks security results with this score, which SARIF carries on the rule, not on the result
+                $rule['properties'] = [
+                    'tags' => ['security'],
+                    'security-severity' => $score,
+                    'precision' => $finding['precision'] ?? 'medium',
+                ];
+            }
+            $rules[] = $rule;
             foreach ($finding['files'] as $location) {
                 $fileField = str_replace('\\', '/', $location['file'] ?? '');
                 $startLine = $location['startLine'] ?? $location['line'] ?? 0;
@@ -33,19 +45,26 @@ class SarifReporter implements ReporterInterface
                     continue;
                 }
 
+                $level = match ($location['severity'] ?? 'medium') {
+                    'high' => 'error',
+                    'medium' => 'warning',
+                    'low' => 'note',
+                    default => 'warning',
+                };
                 $results[] = [
-                    'ruleId' => $finding['ruleId'] ?? 'EASYAUDIT',
-                    'level' => match ($location['severity'] ?? 'medium') {
-                        'high' => 'error',
-                        'medium' => 'warning',
-                        'low' => 'note',
-                        default => 'warning',
-                    },
-                    'message' => ['text' => $location['message'] ?? $finding['message'] ?? ''],
-                    'locations' => $physicalLocations,
+                    'rank' => [self::LEVEL_ORDER[$level], (float)$score],
+                    'result' => [
+                        'ruleId' => $finding['ruleId'] ?? 'EASYAUDIT',
+                        'level' => $level,
+                        'message' => ['text' => $location['message'] ?? $finding['message'] ?? ''],
+                        'locations' => $physicalLocations,
+                    ],
                 ];
             }
         }
+
+        // Worst first: by level, then by security score. The sort is stable, so equal results keep the scan order.
+        usort($results, static fn(array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
         $sarif = [
             'version' => '2.1.0',
@@ -59,7 +78,7 @@ class SarifReporter implements ReporterInterface
                     ]
                 ],
                 'originalUriBaseIds' => ['SRCROOT' => ['uri' => 'file:///']],
-                'results' => $results
+                'results' => array_column($results, 'result')
             ]]
         ];
 

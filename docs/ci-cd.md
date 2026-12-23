@@ -54,11 +54,15 @@ Automatic fixing (`fix-apply`) and the HTML, Markdown and JSON reports are part 
 
 | Code | Meaning |
 |------|---------|
-| 0 | No issues found |
+| 0 | No errors or warnings (notes may be present) |
 | 1 | Warnings found |
 | 2 | Errors found |
 
 Use exit codes to fail builds on critical issues.
+
+A CI step that ends with a non-zero code stops the job, so the report would not be uploaded. The examples that only
+publish the report therefore end the scan command with `|| [ $? -le 2 ]`: findings do not stop the job, a crash
+still does. The "fail on errors" examples test for code `2` instead.
 
 ---
 

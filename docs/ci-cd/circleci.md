@@ -25,7 +25,7 @@ jobs:
               --format=sarif \
               --output=report/easyaudit.sarif \
               --exclude="vendor,generated,var,pub/static,pub/media" \
-              "$PWD"
+              "$PWD" || [ $? -le 2 ]
       - store_artifacts:
           path: report
           destination: easyaudit-report
@@ -58,7 +58,7 @@ jobs:
             easyaudit scan \
               --format=sarif \
               --output=report/easyaudit.sarif \
-              "$PWD/app/code"
+              "$PWD/app/code" || [ $? -le 2 ]
       - store_artifacts:
           path: report
           destination: easyaudit-report
@@ -127,7 +127,7 @@ jobs:
               --format=sarif \
               --output=report/easyaudit.sarif \
               --exclude="vendor,generated,var,pub/static,pub/media,dev,setup" \
-              "$PWD"
+              "$PWD" || [ $? -le 2 ]
       - store_artifacts:
           path: report
           destination: easyaudit-report

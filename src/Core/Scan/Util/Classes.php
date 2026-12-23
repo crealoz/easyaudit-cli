@@ -452,6 +452,29 @@ class Classes
     }
 
     /**
+     * Follow the parents of a class through the files given to buildClassHierarchy().
+     *
+     * @param string[] $stopAt Base classes at which to stop even when they are scanned
+     * @return array{files: string[], root: ?string} Files of the class then of its scanned ancestors, and the first
+     *         ancestor that was not read (null when the last class read has no parent)
+     */
+    public static function getLineage(string $className, array $stopAt = []): array
+    {
+        $files = [];
+        $class = $className;
+        while (
+            $class !== null
+            && !in_array($class, $stopAt, true)
+            && isset(self::$hierarchy['classToFile'][$class])
+            && !in_array(self::$hierarchy['classToFile'][$class], $files, true)
+        ) {
+            $files[] = self::$hierarchy['classToFile'][$class];
+            $class = self::$hierarchy['parents'][$class] ?? null;
+        }
+        return ['files' => $files, 'root' => $files === [] ? null : $class];
+    }
+
+    /**
      * Get the fully qualified names of the interfaces a class declares in its "implements" clause.
      */
     public static function getImplementedInterfaces(string $fileContent): array

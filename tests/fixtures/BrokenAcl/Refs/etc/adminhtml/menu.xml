@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<config><menu>
+    <add id="Vendor_Refs::items" resource="Vendor_Refs::items" title="Items" module="Vendor_Refs"/>
+    <add id="Vendor_Refs::typo" resource="Vendor_Refs::itms" title="Typo" module="Vendor_Refs"/>
+    <add id="Vendor_Refs::core" resource="Magento_Catalog::products" title="Core" module="Vendor_Refs"/>
+    <add id="Vendor_Refs::sales" resource="Magento_Sales::actions_view" title="Core" module="Vendor_Refs"/>
+</menu></config>

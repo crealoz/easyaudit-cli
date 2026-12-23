@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<listing>
+    <dataSource name="ds">
+        <settings><aclResource>Vendor_Shop::orders</aclResource></settings>
+        <dataProvider class="Vendor\Shop\Ui\DataProvider" name="ds"/>
+    </dataSource>
+</listing>

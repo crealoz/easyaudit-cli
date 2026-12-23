@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<listing>
+    <dataSource name="ds">
+        <dataProvider class="Vendor\Shop\Ui\DataProvider" name="ds"/>
+    </dataSource>
+</listing>

@@ -830,4 +830,20 @@ PHP;
         // A leading backslash is always absolute, whatever is imported
         $this->assertSame('App\Action', Classes::resolveShortClassName('\App\Action', $content, 'V\M'));
     }
+
+    public function testGetLineageStopsAtTheFirstClassOutsideTheScan(): void
+    {
+        $dir = sys_get_temp_dir() . '/easyaudit_lineage_' . uniqid();
+        mkdir($dir);
+        file_put_contents("$dir/A.php", "<?php\nnamespace Lin;\nclass A extends B\n{\n}\n");
+        file_put_contents("$dir/B.php", "<?php\nnamespace Lin;\nabstract class B extends \\Outside\\C\n{\n}\n");
+        Classes::buildClassHierarchy(["$dir/A.php", "$dir/B.php"]);
+
+        $this->assertSame(['files' => ["$dir/A.php", "$dir/B.php"], 'root' => 'Outside\C'], Classes::getLineage('Lin\A'));
+        $this->assertSame(['files' => ["$dir/A.php"], 'root' => 'Lin\B'], Classes::getLineage('Lin\A', ['Lin\B']));
+        $this->assertSame(['files' => [], 'root' => null], Classes::getLineage('Lin\Unknown'));
+
+        array_map('unlink', glob("$dir/*.php"));
+        rmdir($dir);
+    }
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<config><acl><resources>
+    <resource id="Magento_Backend::admin">
+        <resource id="Magento_Sales::sales"><resource id="Vendor_Refs::items"/></resource>
+    </resource>
+</resources></acl></config>

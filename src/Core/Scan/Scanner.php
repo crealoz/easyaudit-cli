@@ -64,6 +64,7 @@ class Scanner
         'js',
         'di',
         'html',
+        'graphqls',
     ];
 
     public function run(

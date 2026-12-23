@@ -58,6 +58,7 @@ Override `getReport()` only when your processor emits **multiple rule IDs** (see
 | `phtml` | `*.phtml` template files       |
 | `xml`   | `*.xml` files (except `di.xml`)|
 | `di`    | `**/di.xml` files specifically |
+| `graphqls` | `*.graphqls` GraphQL schemas |
 
 The `$files` array passed to `process()` is keyed by type, so access your files as `$files[$this->getFileType()]`.
 
@@ -219,12 +220,35 @@ public function getReport(): array
 
 See `HardWrittenSQL` and `AdvancedBlockVsViewModel` for real examples.
 
+### Security Processors
+
+Extend `AbstractSecurityProcessor` instead of `AbstractProcessor`. It writes the report, the console lines and the severity from a `RULES` constant:
+
+```php
+protected const RULES = [
+    'adminGridWithoutAcl' => [
+        'name'             => 'Admin Grid Without ACL Resource',
+        'shortDescription' => '...',
+        'longDescription'  => '...',
+        'score'            => '5.4',   // SARIF security-severity, 0.1 to 10.0
+        'precision'        => 'high',  // SARIF precision: very-high, high, medium, low
+    ],
+];
+```
+
+Then call `$this->addFinding($ruleId, $file, $line, $message, $metadata)` for each finding, and `$this->printResults()` at the end of `process()`.
+
+- Take the score from the [potential severity matrix](../processors.md#potential-severity): who can reach the code, and what it lets them do.
+- SARIF carries the score on the rule, not on the result. If the same defect can be more or less serious, declare several rules.
+- Test with `SecurityProcessorTestCase::assertFindings()`. It compares every finding of a fixture directory with the expected list, so a false positive fails the test too.
+
 ### Declare the Right File Type
 
 - `php` for PHP source files
 - `phtml` for template files
 - `xml` for layout and config XML (but **not** `di.xml`)
 - `di` specifically for `di.xml` dependency injection files
+- `graphqls` for GraphQL schemas
 
 ### Choose Severity Carefully
 

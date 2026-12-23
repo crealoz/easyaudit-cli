@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<form>
+    <dataSource name="ds"><dataProvider class="Vendor\Shop\Ui\Form" name="ds"/></dataSource>
+</form>
