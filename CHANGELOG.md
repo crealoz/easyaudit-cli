@@ -5,6 +5,17 @@ All notable changes to EasyAudit CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Optional dependencies**: constructor parameters with a default value (`?Foo $foo = null`) overwrote each other, so only the last one was analysed, under the name `null`. All of them are now checked, by every rule about constructor injection. Expect new findings, and the end of a few absurd ones.
+- **Constructor parsing**: a parenthesis, a comma or `//` inside a default value, an attribute or a comment no longer cuts the parameter list.
+- **Comment removal**: `//`, `#` or `/*` inside a string was taken for a comment and hid the code after it. This applies to every rule that ignores comments.
+- **Line numbers**: a finding about `$mode` or `Foo\Bar` could point to `$modeEnabler` or `Foo\BarInterface`, and be merged with another finding there.
+- **Hard-written SQL**: `DELETE FROM` and `INSERT INTO` are detected in all cases. SQL is only searched in strings, one statement at a time: a class named `Select`, an `$update` variable, a translated sentence or an `ON UPDATE` clause is no longer reported as a query.
+- **Class resolution**: `extends App\Action` after `use Magento\Backend\App;` is resolved to the imported namespace.
+
 ## [2.2.0] 2026-12-10
 
 Four new rules, findings that say how much each problem weighs, and fixes from a field report on a Magento 2.4.8 project.

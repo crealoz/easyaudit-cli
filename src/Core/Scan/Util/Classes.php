@@ -21,6 +21,17 @@ class Classes
         'Closure', 'stdClass', 'JsonSerializable',
     ];
 
+    /**
+     * The parameter list of a constructor (group 1). Parentheses held by a string or a comment do not close it.
+     */
+    private const CONSTRUCTOR_SIGNATURE = '~function\s+__construct\s*
+        (\((?:
+            [^()\'"/\#]++
+            | \'(?:\\\\.|[^\'\\\\])*+\' | "(?:\\\\.|[^"\\\\])*+"
+            | //[^\n]*+ | \#(?!\[)[^\n]*+ | /\*.*?\*/
+            | [/\#] | (?1)
+        )*+\))~xs';
+
     public static function parseImportedClasses(string $fileContent): array
     {
         $importedClasses = [];
@@ -174,17 +185,36 @@ class Classes
         return false;
     }
 
+    /**
+     * Declarations of the constructor parameters, without their comments.
+     *
+     * @return string[]
+     */
     public static function parseConstructorParameters(string $fileContent): array
     {
-        $constructorParameters = [];
-        $pattern = '/function\s+__construct\s*\(([^)]*)\)/';
-        if (str_contains($fileContent, '__construct') && preg_match($pattern, $fileContent, $m)) {
-            // Remove inline comments from constructor body before splitting
-            $constructorBody = preg_replace('#//.*$#m', '', $m[1]);
-            $constructorBody = preg_replace('#/\*.*?\*/#s', '', $constructorBody);
-            $constructorParameters = array_map('trim', explode(',', $constructorBody));
+        if (!preg_match(self::CONSTRUCTOR_SIGNATURE, $fileContent, $signature)) {
+            return [];
         }
-        return $constructorParameters;
+
+        $parameters = [''];
+        $depth = 0;
+        foreach (\PhpToken::tokenize('<?php ' . substr($signature[1], 1, -1)) as $token) {
+            if ($token->is([T_OPEN_TAG, T_COMMENT, T_DOC_COMMENT])) {
+                continue;
+            }
+            if ($token->text === ',' && $depth === 0) {
+                $parameters[] = '';
+                continue;
+            }
+            if (in_array($token->text, ['(', '[', '#['], true)) {
+                $depth++;
+            } elseif (in_array($token->text, [')', ']'], true)) {
+                $depth--;
+            }
+            $parameters[array_key_last($parameters)] .= $token->text;
+        }
+
+        return array_values(array_filter(array_map('trim', $parameters)));
     }
 
     /**
@@ -230,29 +260,12 @@ class Classes
     {
         $consolidatedParameters = [];
         foreach ($constructorParameters as $parameter) {
-            $paramParts = explode(' ', $parameter);
-            if (empty($paramParts)) {
+            // [attributes] [modifiers] type [&|...]$name [= default]
+            $declaration = '/^(?:#\[.*\]\s*)?(?:(?:public|protected|private|readonly)\s+)*([^\s$&=]+)\s+&?(?:\.{3})?(\$\w+)/s';
+            if (!preg_match($declaration, $parameter, $m)) {
                 continue;
             }
-            $paramName = trim(end($paramParts));
-            $paramClass = null;
-            foreach ($paramParts as $part) {
-                if (in_array($part, ['protected', 'private', 'public', 'readonly', '?', $paramName])) {
-                    continue;
-                }
-                $paramClass = trim($part);
-                break;
-            }
-            if ($paramClass === null || $paramClass === '') {
-                continue;
-            }
-            // Skip tokens that aren't valid class names
-            if (
-                str_starts_with($paramClass, '$') || str_starts_with($paramClass, '[')
-                || str_starts_with($paramClass, '//') || str_starts_with($paramClass, '/*')
-            ) {
-                continue;
-            }
+            [, $paramClass, $paramName] = $m;
             // Skip if it doesn't look like a class name (must start with uppercase or backslash, or be a type)
             if (!preg_match('/^[A-Z?\\\\]/', $paramClass) && !in_array($paramClass, self::BASIC_TYPES, true)) {
                 continue;
@@ -282,8 +295,14 @@ class Classes
      */
     public static function resolveShortClassName(string $shortName, string $fileContent, string $namespace): string
     {
-        if (str_contains($shortName, '\\')) {
+        if (str_starts_with($shortName, '\\')) {
             return ltrim($shortName, '\\');
+        }
+        if (str_contains($shortName, '\\')) {
+            // "App\Action" after "use Magento\Backend\App;": the first segment is the import
+            [$head, $tail] = explode('\\', $shortName, 2);
+            $import = self::parseImportedClasses($fileContent)[$head] ?? null;
+            return $import === null ? $shortName : ltrim($import, '\\') . '\\' . $tail;
         }
 
         if (

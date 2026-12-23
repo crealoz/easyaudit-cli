@@ -3,6 +3,7 @@
 namespace EasyAudit\Tests\Core\Scan\Processor;
 
 use EasyAudit\Core\Scan\Processor\HardWrittenSQL;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class HardWrittenSQLTest extends TestCase
@@ -342,6 +343,64 @@ PHP;
             'interpolated value' => ['$connection->query("SELECT id FROM vendor_history WHERE name = \'$name\'");', 'high'],
             'concatenated value' => ['$connection->query("SELECT id FROM vendor_history WHERE name = " . $name);', 'high'],
             'bound argument' => ['$connection->fetchAll("SELECT id FROM vendor_history WHERE name = ?", [$name]);', 'high'],
+        ];
+    }
+
+    /**
+     * @param string[] $expected "TYPE:line" of every finding
+     */
+    #[DataProvider('sqlStatements')]
+    public function testOnlySqlHeldByStringsOfOneStatementIsReported(string $code, array $expected): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_sql_' . uniqid() . '.php';
+        file_put_contents($file, "<?php\n" . $code);
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $found = [];
+        foreach ($this->processor->getReport() as $rule) {
+            foreach ($rule['files'] as $finding) {
+                $found[] = str_replace('magento.code.hard-written-sql-', '', $rule['ruleId']) . ':' . $finding['startLine'];
+            }
+        }
+        $this->assertSame($expected, $found);
+    }
+
+    public function testMessageQuotesTheOriginalStatement(): void
+    {
+        $file = sys_get_temp_dir() . '/easyaudit_sql_' . uniqid() . '.php';
+        file_put_contents($file, "<?php\n\$q = 'SELECT ' . \$cols . ' FROM a';");
+
+        ob_start();
+        $this->processor->process(['php' => [$file]]);
+        ob_end_clean();
+        unlink($file);
+
+        $this->assertStringContainsString("SELECT ' . \$cols . ' FROM", $this->processor->getReport()[0]['files'][0]['message']);
+    }
+
+    public static function sqlStatements(): array
+    {
+        return [
+            'delete, single space' => ["\$c->query('DELETE FROM quote WHERE 1');", ['delete:2']],
+            'insert, single space' => ["\$c->query(\"INSERT INTO {\$table} (a) VALUES (1)\");", ['insert:2']],
+            'concatenated' => ["\$q = 'SELECT ' . implode(',', \$cols) . 'FROM ' . \$table;", ['select:2']],
+            'one string per line' => ["\$q = \"UPDATE {\$table} \"\n    . \"SET a = 1\";", ['update:2']],
+            'heredoc' => ["\$q = <<<SQL\nSELECT a\nFROM b\nINNER JOIN c ON c.id = b.id\nSQL;", ['select:3', 'join:5']],
+            'query after a class named Select' => [
+                "class A extends Select\n{\n    public function b() { return 'SELECT a FROM b'; }\n}",
+                ['select:4'],
+            ],
+            'class and property names' => [
+                "class A extends Select\n{\n    protected \$update = [];\n    const DELETE = 'delete';\n    const FROM = ' from set ';\n}",
+                [],
+            ],
+            'two statements' => ["\$a = 'SELECT DATABASE()';\n\$b = 'copied from b';", []],
+            'translated sentence' => ["throw new \\Exception(__('We can\\'t delete the item from the list, update the set.'));", []],
+            'foreign key clause' => ["\$q = '( ON UPDATE (RESTRICT|CASCADE|SET NULL|NO ACTION))?';", []],
         ];
     }
 }

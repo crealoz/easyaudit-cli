@@ -3,6 +3,7 @@
 namespace EasyAudit\Tests\Core\Scan\Util;
 
 use EasyAudit\Core\Scan\Util\Content;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ContentTest extends TestCase
@@ -97,11 +98,43 @@ class ContentTest extends TestCase
         $this->assertSame(8, Content::getLineNumber($cleaned, '$c = 3'));
     }
 
+    public function testGetLineNumberPrefersTheWholeName(): void
+    {
+        $content = "private \$modeEnabler;\nuse Foo\\BarInterface;\nuse Foo\\Bar;\nfunction a(\$mode)";
+        $this->assertSame(4, Content::getLineNumber($content, '$mode'));
+        $this->assertSame(3, Content::getLineNumber($content, 'Foo\\Bar'));
+        $this->assertSame(2, Content::getLineNumber($content, 'Foo\\Ba'), 'Falls back on a partial match');
+    }
+
     public function testGetLineNumberFindsSearchStringSpanningLines(): void
     {
         $content = "first\n\$x = \$y ?: Om::getInstance()\n    ->get(X::class);\nlast";
         $this->assertEquals(2, Content::getLineNumber($content, "Om::getInstance()\n    ->get(X::class)"));
         $this->assertEquals(4, Content::getLineNumber($content, 'last', 3));
         $this->assertEquals(0, Content::getLineNumber($content, 'first', 1));
+    }
+
+    /**
+     * The comment markers inside a string, a heredoc or the HTML of a template are not comments.
+     */
+    #[DataProvider('commentMarkersInCode')]
+    public function testRemoveCommentsKeepsMarkersThatAreNotComments(string $content, string $expected): void
+    {
+        $this->assertSame($expected, Content::removeComments($content));
+    }
+
+    public static function commentMarkersInCode(): array
+    {
+        return [
+            'url in a string' => ["<?php\n\$a = 'https://x.y'; \$b = 1; // gone\n", "<?php\n\$a = 'https://x.y'; \$b = 1; \n"],
+            'hash in a string' => ["<?php\n\$a = '#fff'; \$b = 1; # gone\n", "<?php\n\$a = '#fff'; \$b = 1; \n"],
+            'block markers in strings' => ["<?php\n\$a = 'app/*'; \$b = 'x*/y'; /* gone */\n", "<?php\n\$a = 'app/*'; \$b = 'x*/y'; \n"],
+            'heredoc' => ["<?php\n\$q = <<<SQL\nSELECT '#1' // kept\nSQL;\n", "<?php\n\$q = <<<SQL\nSELECT '#1' // kept\nSQL;\n"],
+            'attribute' => ["<?php\n#[Foo('a')]\nclass A {}\n", "<?php\n#[Foo('a')]\nclass A {}\n"],
+            'template' => ["<a href=\"#top\">//</a>\n<?php /* gone */ echo 1; ?>\n", "<a href=\"#top\">//</a>\n<?php  echo 1; ?>\n"],
+            'fragment without opening tag' => ["\$url = 'https://x.y', // gone\n\$b", "\$url = 'https://x.y', \n\$b"],
+            'unterminated comment' => ["<?php\n\$a = 1; /* gone\ngone", "<?php\n\$a = 1; \n"],
+            'empty' => ['', ''],
+        ];
     }
 }

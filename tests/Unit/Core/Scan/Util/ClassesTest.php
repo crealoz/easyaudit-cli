@@ -297,6 +297,57 @@ PHP;
         $this->assertStringContainsString('LoggerInterface', $result[1]);
     }
 
+    public function testParseConstructorParametersReadsTheWholeSignature(): void
+    {
+        $content = <<<'PHP'
+<?php
+class MyClass
+{
+    public function __construct(
+        #[Inject('a, b')] private readonly Foo $foo, # first (of many
+        array $map = array('/config/(type|other)' => 'name', 'b' => 1),
+        string $file = 'payment_{country}.xml', /* it's ) here */
+        ?Bar $bar = null,
+        \Closure|Baz $baz = new Baz(1, 2),
+    ) {
+        $this->map = $map;
+    }
+}
+PHP;
+        $this->assertSame([
+            "#[Inject('a, b')] private readonly Foo \$foo",
+            "array \$map = array('/config/(type|other)' => 'name', 'b' => 1)",
+            "string \$file = 'payment_{country}.xml'",
+            '?Bar $bar = null',
+            '\Closure|Baz $baz = new Baz(1, 2)',
+        ], Classes::parseConstructorParameters($content));
+        $this->assertSame([], Classes::parseConstructorParameters('<?php class A { public function __construct() {} }'));
+    }
+
+    public function testGetConstructorParameterTypesKeepsOptionalParameters(): void
+    {
+        $content = <<<'PHP'
+<?php
+use Vendor\Shop\Bar;
+class MyClass
+{
+    public function __construct(
+        Foo $foo,
+        ?Bar $bar = null,
+        #[Lazy] private readonly ?Baz $baz = null,
+        Qux $qux = new Qux(),
+        ?int $count = null,
+        Item ...$items
+    ) {
+    }
+}
+PHP;
+        $this->assertSame(
+            ['$foo' => 'Foo', '$bar' => '\Vendor\Shop\Bar', '$baz' => 'Baz', '$qux' => 'Qux', '$items' => 'Item'],
+            Classes::getConstructorParameterTypes($content)
+        );
+    }
+
     public function testParseConstructorParametersWithoutConstructor(): void
     {
         $content = <<<'PHP'
@@ -383,6 +434,17 @@ PHP;
 
         $this->assertArrayHasKey('$obj', $result);
         $this->assertEquals('SomeClass', $result['$obj']);
+    }
+
+    public function testParseConstructorParametersKeepsDefaultValuesHoldingCommentMarkers(): void
+    {
+        $content = "<?php\nclass A\n{\n    public function __construct(\n        string \$url = 'https://x.y', // the API (v2)\n"
+            . "        /* the logger */\n        LoggerInterface \$logger\n    ) {\n    }\n}\n";
+
+        $this->assertSame(
+            ["string \$url = 'https://x.y'", 'LoggerInterface $logger'],
+            Classes::parseConstructorParameters($content)
+        );
     }
 
     // --- resolveShortClassName() ---
@@ -758,5 +820,14 @@ PHP;
         $content = "<?php\nnamespace Test;\n\nclass MyChild extends AbstractModel\n{\n}";
         $result = Classes::findClassDeclarationLine($content, 'Magento\Framework\Model\AbstractModel');
         $this->assertEquals(4, $result);
+    }
+
+    public function testResolveShortClassNameThroughImportedNamespace(): void
+    {
+        $content = "<?php\nuse Magento\\Backend\\App;\nuse Vendor\\Lib as Tools;";
+        $this->assertSame('Magento\Backend\App\Action', Classes::resolveShortClassName('App\Action', $content, 'V\M'));
+        $this->assertSame('Vendor\Lib\A\B', Classes::resolveShortClassName('Tools\A\B', $content, 'V\M'));
+        // A leading backslash is always absolute, whatever is imported
+        $this->assertSame('App\Action', Classes::resolveShortClassName('\App\Action', $content, 'V\M'));
     }
 }

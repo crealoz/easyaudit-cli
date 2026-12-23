@@ -26,11 +26,12 @@ use EasyAudit\Service\CliWriter;
 class HardWrittenSQL extends AbstractProcessor
 {
     /**
-     * SQL patterns to detect with their corresponding severity levels
+     * SQL patterns to detect with their corresponding severity levels.
+     * They run on the output of keepStrings(), where "\0" ends a statement.
      */
     private const SQL_PATTERNS = [
         'SELECT' => [
-            'pattern' => '/SELECT\s+.*?\s+FROM/is',
+            'pattern' => '/\bSELECT\s+[^\0]*?\bFROM\b/i',
             'severity' => 'high',
             'ruleId' => 'magento.code.hard-written-sql-select',
             'name' => 'Hard Written SQL SELECT',
@@ -42,7 +43,7 @@ How to fix: Use a repository with getList()/getById(), or a collection with addF
             'recommendation' => 'Use a repository with getList() or getById() methods, or a collection with addFieldToFilter().',
         ],
         'DELETE' => [
-            'pattern' => '/DELETE\s+.*?\s+FROM/is',
+            'pattern' => '/\bDELETE\s+[^\0]*?\bFROM\b/i',
             'severity' => 'high',
             'ruleId' => 'magento.code.hard-written-sql-delete',
             'name' => 'Hard Written SQL DELETE',
@@ -54,7 +55,7 @@ How to fix: Use a repository with delete()/deleteById() methods.',
             'recommendation' => 'Use a repository with delete() or deleteById() methods.',
         ],
         'INSERT' => [
-            'pattern' => '/INSERT\s+.*?\s+INTO/is',
+            'pattern' => '/\bINSERT\s+[^\0]*?\bINTO\b/i',
             'severity' => 'medium',
             'ruleId' => 'magento.code.hard-written-sql-insert',
             'name' => 'Hard Written SQL INSERT',
@@ -66,7 +67,7 @@ How to fix: Use a repository with save(), or the resource model\'s save() method
             'recommendation' => 'Use a repository with save() method or the resource model\'s save() method.',
         ],
         'UPDATE' => [
-            'pattern' => '/UPDATE\s+.*?\s+SET/is',
+            'pattern' => '/(?<!\bON )\bUPDATE\s+[^\0]*?\bSET\b/i',
             'severity' => 'medium',
             'ruleId' => 'magento.code.hard-written-sql-update',
             'name' => 'Hard Written SQL UPDATE',
@@ -78,7 +79,7 @@ How to fix: Use a repository with save(), or the resource model\'s save() method
             'recommendation' => 'Use a repository with save() method or the resource model\'s save() method.',
         ],
         'JOIN' => [
-            'pattern' => '/\s+JOIN\s+.*?\s+ON/is',
+            'pattern' => '/(?<=\s)JOIN\s+[^\0]*?\bON\b/i',
             'severity' => 'low',
             'ruleId' => 'magento.code.hard-written-sql-join',
             'name' => 'Hard Written SQL JOIN',
@@ -146,16 +147,7 @@ How to fix: Use collection join() methods or addFieldToFilter() with proper tabl
                 continue;
             }
 
-            try {
-                $cleanedContent = Content::removeComments($fileContent);
-                if ($cleanedContent === '') {
-                    continue;
-                }
-                $this->detectSQL($cleanedContent, $file, $fileContent);
-            } catch (\InvalidArgumentException $exception) {
-                CliWriter::warning('Scanner could not read content on file ' . $file . '. Error was : ' . $exception->getMessage());
-                continue;
-            }
+            $this->detectSQL(Content::removeComments($fileContent), $file, $fileContent);
         }
 
         $this->reportResults();
@@ -166,11 +158,33 @@ How to fix: Use collection join() methods or addFieldToFilter() with proper tabl
      */
     private function detectSQL(string $cleanedContent, string $file, string $originalContent): void
     {
+        $strings = $this->keepStrings($cleanedContent);
         foreach (self::SQL_PATTERNS as $sqlType => $config) {
-            if (preg_match_all($config['pattern'], $cleanedContent, $matches, PREG_OFFSET_CAPTURE)) {
+            if (preg_match_all($config['pattern'], $strings, $matches, PREG_OFFSET_CAPTURE)) {
                 $this->processMatches($matches[0], $sqlType, $config, $cleanedContent, $file, $originalContent);
             }
         }
+    }
+
+    /**
+     * Blank everything but the strings, so a class named Select or a $update variable is not taken for a query.
+     * Offsets are unchanged. Translated strings are sentences ("delete the item from..."), they are blanked too.
+     */
+    private function keepStrings(string $content): string
+    {
+        $strings = '';
+        $beforeLast = $last = '';
+        foreach (\PhpToken::tokenize($content) as $token) {
+            if ($token->is([T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE]) && $beforeLast . $last !== '__(') {
+                $strings .= $token->text;
+            } else {
+                $strings .= $token->text === ';' ? "\0" : preg_replace('/\S/', ' ', $token->text);
+            }
+            if (!$token->is(T_WHITESPACE)) {
+                [$beforeLast, $last] = [$last, $token->text];
+            }
+        }
+        return $strings;
     }
 
     /**
@@ -185,8 +199,8 @@ How to fix: Use collection join() methods or addFieldToFilter() with proper tabl
         string $originalContent
     ): void {
         foreach ($matches as $match) {
-            $matchedText = $match[0];
             $offset = $match[1];
+            $matchedText = substr($cleanedContent, $offset, strlen($match[0]));
 
             $lineNumber = substr_count(substr($cleanedContent, 0, $offset), "\n") + 1;
             $actualLineNumber = Content::findApproximateLine(

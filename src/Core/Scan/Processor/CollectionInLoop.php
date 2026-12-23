@@ -83,16 +83,7 @@ class CollectionInLoop extends AbstractProcessor
                 continue;
             }
 
-            try {
-                $cleanedContent = Content::removeComments($fileContent);
-                if ($cleanedContent === '') {
-                    continue;
-                }
-                $this->detectLoadInLoops($cleanedContent, $file, $fileContent);
-            } catch (\InvalidArgumentException $exception) {
-                CliWriter::warning('Scanner could not read content on file ' . $file . '. Error was : ' . $exception->getMessage());
-                continue;
-            }
+            $this->detectLoadInLoops(Content::removeComments($fileContent), $file, $fileContent);
         }
 
         if (!empty($this->results)) {

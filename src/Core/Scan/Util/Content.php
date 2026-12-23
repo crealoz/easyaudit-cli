@@ -15,8 +15,19 @@ class Content
             }
             $start = $newline + 1;
         }
-        $pos = $searchString === '' ? false : strpos($fileContent, $searchString, $start);
-        return $pos === false ? 0 : substr_count($fileContent, "\n", 0, $pos) + 1;
+        $first = $searchString === '' ? false : strpos($fileContent, $searchString, $start);
+        if ($first === false) {
+            return 0;
+        }
+
+        // Whole names first: $mode must not stop on $modeEnabler, nor Foo\Bar on Foo\BarInterface
+        $pos = $first;
+        $length = strlen($searchString);
+        $isName = preg_match('/\w$/D', $searchString) === 1;
+        while ($isName && $pos !== false && preg_match('/\G[\w\\\\]/', $fileContent, $next, 0, $pos + $length)) {
+            $pos = strpos($fileContent, $searchString, $pos + 1);
+        }
+        return substr_count($fileContent, "\n", 0, $pos === false ? $first : $pos) + 1;
     }
 
     public static function extractContent(string $fileContent, int $startLine, int $endLine): string
@@ -27,29 +38,20 @@ class Content
     }
 
     /**
-     * Remove PHP comments (block, line, and hash) from content.
+     * Remove PHP comments (block, line, and hash) from a PHP file, a template or a fragment of PHP code.
+     * Tokenized, so "//", "#" or "/*" inside a string, a heredoc or the HTML of a template are kept.
      * Line breaks inside block comments are kept, so line numbers match the original file.
-     * @throws \InvalidArgumentException
      */
     public static function removeComments(string $content): string
     {
-        $content = preg_replace_callback(
-            '/\/\*.*?\*\//s',
-            static fn(array $match): string => str_repeat("\n", substr_count($match[0], "\n")),
-            $content
-        );
-        if ($content === null) {
-            throw new \InvalidArgumentException('preg_replace_error : ' . preg_last_error_msg() . ' on block comments');
-        }
+        // Without an opening tag, the tokenizer takes a fragment for HTML
+        $openingTag = str_contains($content, '<?') ? '' : '<?php ';
 
-        foreach (['/\/\/.*$/m', '/#.*$/m'] as $regex) {
-            $content = preg_replace($regex, '', $content);
-            if ($content === null) {
-                throw new \InvalidArgumentException('preg_replace_error : ' . preg_last_error_msg() . ' on regex: ' . $regex);
-            }
+        $code = '';
+        foreach (\PhpToken::tokenize($openingTag . $content) as $token) {
+            $code .= $token->is([T_COMMENT, T_DOC_COMMENT]) ? str_repeat("\n", substr_count($token->text, "\n")) : $token->text;
         }
-
-        return $content;
+        return substr($code, strlen($openingTag));
     }
 
     /**

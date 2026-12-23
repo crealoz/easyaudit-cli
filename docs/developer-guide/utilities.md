@@ -48,9 +48,9 @@ Line number resolution, comment removal, and content extraction.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `getLineNumber` | `(string $fileContent, string $searchString): int` | Find the 1-based line number of the first occurrence of a string. Returns `-1` if not found. |
+| `getLineNumber` | `(string $fileContent, string $searchString, int $afterLine = 0): int` | Find the 1-based line number of the first occurrence of a string, whole names first (`$mode` does not stop on `$modeEnabler`). Returns `0` if not found. |
 | `extractContent` | `(string $fileContent, int $startLine, int $endLine): string` | Extract content between two 1-based line numbers (inclusive). |
-| `removeComments` | `(string $content): string` | Strip block (`/* */`), line (`//`), and hash (`#`) comments from PHP content. |
+| `removeComments` | `(string $content): string` | Strip block (`/* */`), line (`//`), and hash (`#`) comments from a PHP file, a template or a fragment of PHP code. Tokenized: the same characters inside a string, a heredoc or HTML are kept. Line numbers are unchanged. |
 | `findApproximateLine` | `(string $original, string $needle, int $approxLine, bool $normalizeWhitespace = false): int` | Find the actual line of a needle near an approximate line (searches +/-10 lines). Optionally normalizes whitespace for multi-line matching. |
 
 **Example** (from `HardWrittenSQL`):
